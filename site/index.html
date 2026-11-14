@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#f8f6ef">
+    <meta name="description" content="aio orchestre des workflows d’agents IA dans votre terminal : actions, validations indépendantes, scripts et reprises maîtrisées.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="aio — Des workflows d’agents, enfin lisibles">
+    <meta property="og:description" content="Orchestrez des workflows d’agents IA depuis votre terminal. Gardez le contrôle, de l’action à la validation.">
+    <meta property="og:url" content="https://aio.jzs.fr/">
+    <meta name="twitter:card" content="summary">
+    <link rel="canonical" href="https://aio.jzs.fr/">
+    <link rel="alternate" hreflang="fr" href="https://aio.jzs.fr/">
+    <link rel="alternate" hreflang="en" href="https://aio.jzs.fr/en/">
+    <link rel="alternate" hreflang="x-default" href="https://aio.jzs.fr/">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/styles.css">
+    <title>aio — Des workflows d’agents, enfin lisibles</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#contenu">Aller au contenu</a>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="aio, accueil">
+        <span class="brand-mark" aria-hidden="true">a</span>
+        <span><strong>aio</strong><small>agent workflows</small></span>
+      </a>
+      <nav class="header-nav" aria-label="Navigation principale">
+        <a href="#fonctionnement">Fonctionnement</a>
+        <a href="#demarrer">Démarrer</a>
+        <a class="nav-github" href="https://github.com/jeansordes/aio" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+        <a class="language-link" href="/en/" lang="en" hreflang="en">EN <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+
+    <main id="contenu">
+      <section class="hero section-shell">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="spark" aria-hidden="true">✳</span> ORCHESTRATEUR D’AGENTS POUR LE TERMINAL</p>
+          <h1>Des workflows d’agents,<br><span class="marker marker-yellow">enfin lisibles.</span></h1>
+          <p class="hero-lede">Définissez les étapes. Laissez vos CLI travailler. Gardez la main sur le résultat.</p>
+          <div class="hero-actions">
+            <a class="button button-dark" href="#demarrer">Essayer aio <span aria-hidden="true">↓</span></a>
+            <a class="text-link" href="https://github.com/jeansordes/aio" target="_blank" rel="noreferrer">Explorer le code <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="install-inline" aria-label="Commande de démarrage">
+            <code><span class="prompt-sign">$</span> npx @jeansordes/aio</code>
+            <button class="copy-button" type="button" data-copy="npx @jeansordes/aio" aria-label="Copier la commande">Copier</button>
+          </div>
+        </div>
+        <div class="hero-art" aria-label="Exemple visuel d’un workflow aio">
+          <div class="orbit orbit-one" aria-hidden="true"></div>
+          <div class="orbit orbit-two" aria-hidden="true"></div>
+          <div class="terminal-window">
+            <div class="terminal-topbar"><div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div><span>mon-projet · aio</span><span class="live-dot">EN COURS</span></div>
+            <div class="terminal-body">
+              <div class="terminal-title"><span class="terminal-symbol">▸</span> workflow · implement-and-check</div>
+              <div class="terminal-node node-active"><span class="node-index">01</span><span class="node-kind">ACTION</span><span class="node-name">Implémenter</span><span class="node-state">●</span></div>
+              <div class="node-connector" aria-hidden="true"></div>
+              <div class="terminal-node node-route"><span class="node-index">02</span><span class="node-kind">ROUTE</span><span class="node-name">Vérifier les critères</span><span class="node-state">↗</span></div>
+              <div class="route-branches"><span>corrections requises ↰</span><span>tout est validé ↘</span></div>
+              <div class="node-ends"><div class="terminal-node node-script"><span class="node-index">03</span><span class="node-kind">SCRIPT</span><span class="node-name">Relancer les tests</span></div><div class="terminal-node node-end"><span class="node-index">04</span><span class="node-kind">END</span><span class="node-name">Terminé</span></div></div>
+              <div class="terminal-footer"><span>↑ ↓ explorer les nœuds</span><span>p mettre en pause</span></div>
+            </div>
+          </div>
+          <div class="sticker sticker-yellow">Une étape à la fois.<br>Un résultat vérifiable.</div>
+          <div class="art-caption">Le graphe reste lisible,<br>même quand il boucle.</div>
+        </div>
+      </section>
+
+      <div class="ticker" aria-label="Types de nœuds pris en charge">
+        <div class="ticker-track"><span>ACTION <b>→</b></span><span>VALIDATION <b>→</b></span><span>SCRIPT <b>→</b></span><span>REPRISE <b>→</b></span><span>ACTION <b>→</b></span><span>VALIDATION <b>→</b></span><span>SCRIPT <b>→</b></span><span>REPRISE <b>→</b></span></div>
+      </div>
+
+      <section class="section-shell intro-section" id="fonctionnement">
+        <div class="section-heading">
+          <p class="eyebrow"><span class="spark spark-purple" aria-hidden="true">✳</span> DU CONTRÔLE, PAS DU CHAOS</p>
+          <h2>Un workflow décrit<br><span class="marker marker-lilac">ce qui se passe ensuite.</span></h2>
+        </div>
+        <div class="intro-copy">
+          <p>aio transforme une définition YAML en séquence observable. Un agent agit, un autre examine les critères, et des scripts lancent vos vérifications.</p>
+          <p>Chaque passage est visible. Vous pouvez inspecter un nœud, mettre l’exécution en pause, donner une consigne et reprendre.</p>
+          <a class="text-link" href="https://github.com/jeansordes/aio#version-2-workflows" target="_blank" rel="noreferrer">Lire le guide complet <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
+
+      <section class="section-shell flow-section" aria-labelledby="flow-title">
+        <div class="flow-heading">
+          <div><p class="eyebrow">LE MODÈLE AIO</p><h2 id="flow-title">Quatre nœuds.<br><span class="marker marker-yellow">Un chemin clair.</span></h2></div>
+          <p>Composez les briques utiles à votre projet. Les boucles de correction sont explicites et chaque parcours accessible peut se terminer.</p>
+        </div>
+        <div class="flow-list">
+          <article class="flow-row flow-red"><div class="flow-number">01</div><div class="flow-type">ACTION</div><h3>Faire le travail</h3><p>Un agent reçoit son objectif, un profil de modèle et le contexte des résultats précédents.</p><span class="flow-arrow" aria-hidden="true">↘</span></article>
+          <article class="flow-row flow-blue"><div class="flow-number">02</div><div class="flow-type">ROUTE</div><h3>Décider sur preuves</h3><p>Un validateur indépendant examine les critères et choisit une suite autorisée.</p><span class="flow-arrow" aria-hidden="true">↘</span></article>
+          <article class="flow-row flow-lilac"><div class="flow-number">03</div><div class="flow-type">SCRIPT</div><h3>Vérifier avec vos outils</h3><p>Lancez une commande explicite, sans shell implicite, pour tester ou orienter le workflow.</p><span class="flow-arrow" aria-hidden="true">↘</span></article>
+          <article class="flow-row flow-yellow"><div class="flow-number">04</div><div class="flow-type">END</div><h3>Terminer proprement</h3><p>Affichez le résultat et les éléments de preuve avant de revenir à la liste des workflows.</p><span class="flow-arrow" aria-hidden="true">✓</span></article>
+        </div>
+        <div class="flow-note"><span class="note-icon" aria-hidden="true">↶</span><p><strong>Une correction est nécessaire ?</strong> La route revient à l’action avec les constats précédents. L’exécution reste bornée et peut être reprise explicitement.</p></div>
+      </section>
+
+      <section class="section-shell feature-section">
+        <div class="feature-main">
+          <p class="eyebrow"><span class="spark" aria-hidden="true">✳</span> PENSÉ POUR LE TRAVAIL RÉEL</p>
+          <h2>Visible pendant.<br><span class="marker marker-yellow">Reprenable après.</span></h2>
+          <p class="feature-lede">aio tourne dans le terminal de votre projet. Les définitions et les sessions restent avec le projet ; les profils de modèles sont configurés globalement.</p>
+          <div class="feature-code"><span class="code-line"><b>version:</b> 2</span><span class="code-line"><b>initial:</b> implement</span><span class="code-line"><b>maxInvocations:</b> 100</span><span class="code-line code-muted"># action → validation → correction ou fin</span></div>
+        </div>
+        <div class="feature-side">
+          <article class="feature-item"><span class="feature-index">A.</span><div><h3>Une reprise qui garde son contexte</h3><p>aio sauvegarde la définition, les profils résolus et la progression. Une session archivée reste consultable ; elle n’est pas migrée automatiquement.</p></div></article>
+          <article class="feature-item"><span class="feature-index">B.</span><div><h3>Des profils explicites</h3><p>Associez des CLI et des identifiants de modèles réels. Cursor, Codex et OpenCode sont intégrés ; les autres CLI peuvent être configurées.</p></div></article>
+          <article class="feature-item"><span class="feature-index">C.</span><div><h3>Des pauses qui rendent la main</h3><p>À la limite d’invocations ou en cas d’erreur non reconnue, aio s’arrête et vous explique la situation. Les notifications sont optionnelles.</p></div></article>
+        </div>
+      </section>
+
+      <section class="section-shell harness-section">
+        <div class="harness-intro"><p class="eyebrow">VOS CLIs, VOS MODÈLES</p><h2>Une orchestration.<br><span class="marker marker-lilac">Vos outils.</span></h2><p>aio lance les agents que vous avez déjà configurés et authentifiés.</p></div>
+        <div class="harness-board">
+          <div class="harness-row"><span class="harness-icon harness-cursor">C</span><div><strong>Cursor Agent</strong><small>CLI intégrée</small></div><span class="supported">INTÉGRÉ</span></div>
+          <div class="harness-row"><span class="harness-icon harness-codex">⌘</span><div><strong>Codex</strong><small>CLI intégrée</small></div><span class="supported">INTÉGRÉ</span></div>
+          <div class="harness-row"><span class="harness-icon harness-opencode">◒</span><div><strong>OpenCode</strong><small>CLI intégrée</small></div><span class="supported">INTÉGRÉ</span></div>
+          <div class="harness-row"><span class="harness-icon harness-custom">+</span><div><strong>Votre CLI</strong><small>Commande personnalisée</small></div><span class="supported supported-custom">CONFIGURABLE</span></div>
+        </div>
+      </section>
+
+      <section class="start-wrap" id="demarrer">
+        <div class="section-shell start-section">
+          <div class="start-copy"><p class="eyebrow"><span class="spark" aria-hidden="true">✳</span> PAS DE FRAMEWORK À APPRENDRE</p><h2>Installez. Lancez.<br><span class="marker marker-yellow">Faites votre workflow.</span></h2><p>Placez-vous dans un projet, choisissez une méthode d’installation et ouvrez aio.</p><div class="start-links"><a href="https://github.com/jeansordes/aio" target="_blank" rel="noreferrer">Dépôt GitHub <span aria-hidden="true">↗</span></a><a href="https://www.npmjs.com/package/@jeansordes/aio" target="_blank" rel="noreferrer">Package npm <span aria-hidden="true">↗</span></a></div></div>
+          <div class="install-panel">
+            <div class="install-tabs" aria-label="Méthodes d’installation"><span>npx</span><span>bunx</span><span>global</span></div>
+            <div class="install-command"><span class="command-label">DÉMARRER SANS INSTALLATION GLOBALE</span><div><code>npx @jeansordes/aio</code><button class="copy-button copy-light" type="button" data-copy="npx @jeansordes/aio" aria-label="Copier la commande">Copier</button></div></div>
+            <div class="install-divider"><span>ou</span></div>
+            <div class="install-command"><span class="command-label">AVEC BUN</span><div><code>bunx @jeansordes/aio</code><button class="copy-button copy-light" type="button" data-copy="bunx @jeansordes/aio" aria-label="Copier la commande">Copier</button></div></div>
+            <p class="install-footnote">Pour le mode global : <code>npm install -g @jeansordes/aio</code>, puis <code>aio</code>.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <p class="sr-only" id="copy-status" role="status" aria-live="polite"></p>
+    <footer class="site-footer section-shell"><a class="brand footer-brand" href="/" aria-label="aio, retour en haut"><span class="brand-mark" aria-hidden="true">a</span><span><strong>aio</strong><small>agent workflows</small></span></a><p>Des workflows utiles. Une étape après l’autre.</p><div class="footer-links"><a href="https://github.com/jeansordes/aio" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://www.npmjs.com/package/@jeansordes/aio" target="_blank" rel="noreferrer">npm ↗</a><a href="/en/" lang="en" hreflang="en">English</a></div><span class="copyright">© Jean Sordes · MIT</span></footer>
+    <script src="/site.js" defer></script>
+  </body>
+</html>
