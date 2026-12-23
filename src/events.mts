@@ -38,3 +38,13 @@ export type PendingRequest = {
   /** ISO time after which the wait times out, if any. */
   expiresAt?: string;
 };
+
+/** A human request became pending (sent by approve/ask, consumed by notifications). */
+export const PENDING_EVENT = "aio/pending";
+export type PendingEventData = Pick<PendingRequest, "kind" | "stepId" | "message"> & {
+  /** Inngest run id of the waiting run. */
+  runId: string;
+};
+
+/** Inngest function ID of the internal notifier: its runs are not workflow runs. */
+export const NOTIFY_FUNCTION_ID = "aio/notifications";

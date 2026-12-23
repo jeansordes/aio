@@ -1,6 +1,7 @@
 // Client of the local engine, for the run commands (specs 06.05.00). Endpoints of inngest-cli 1.59.
 import { requireDaemon } from "../daemon/control.mts";
 import { ensureKeys } from "../engine/keys.mts";
+import { NOTIFY_FUNCTION_ID } from "../events.mts";
 
 export type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "skipped";
 
@@ -108,8 +109,9 @@ export function createClient({ url, signingKey, eventKey, timeoutMs = 10_000 }: 
     },
     async listRuns(limit) {
       // Without "from" the engine only looks at a recent window.
-      const body = await request(`/v2/runs?from=1970-01-01T00:00:00Z&limit=${Math.min(limit, 100)}`);
-      return (body.data ?? []).map(toRun);
+      const body = await request(`/v2/runs?from=1970-01-01T00:00:00Z&limit=100`);
+      // Notification deliveries are internal runs, not workflow runs.
+      return (body.data ?? []).map(toRun).filter((run: Run) => run.workflow !== NOTIFY_FUNCTION_ID).slice(0, limit);
     },
     async getRun(runId) {
       if (!isRunId(runId)) return undefined;
