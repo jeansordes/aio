@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Inngest } from "inngest";
 import type { Project } from "../projects/registry.mts";
+import { createProfileSource } from "../workflow/agents.mts";
 import { createAioContext, definitionOf } from "../workflow/define.mts";
 import type { Workflow } from "../workflow/types.mts";
 
@@ -68,8 +69,9 @@ export async function loadWorkflows(projects: Project[], inngest: Inngest.Any, d
   registered = true;
   const loaded: Loaded = { functions: [], workflows: [], errors: [] };
   const events = new Set<string>();
+  const profiles = createProfileSource();
   for (const { name: project, root } of projects) {
-    const aio = createAioContext({ inngest, project, root, dataDir });
+    const aio = createAioContext({ inngest, project, root, dataDir, profiles });
     for (const file of workflowFiles(root)) {
       try {
         const module = (await import(pathToFileURL(file).href)) as { default?: unknown };

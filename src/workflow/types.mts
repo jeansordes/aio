@@ -1,6 +1,12 @@
 // Public types of workflow files (spec 06.01.00). Workflow files only need `import type`.
 import type { GetStepTools, Inngest } from "inngest";
-import type { FakeHarness, FakeScript, Harness, HarnessResult, RunOptions } from "../harness/index.mts";
+import type { ClaudeHarnessOptions } from "../harness/claude.mts";
+import type { CodexHarnessOptions } from "../harness/codex.mts";
+import type { FakeHarness, FakeScript, Harness, HarnessResult, JsonSchema, PermissionMode, RunOptions } from "../harness/index.mts";
+import type { StepSummary } from "../logs/summary.mts";
+import type { ProfileAttempt } from "../profiles/harness.mts";
+import type { ScriptOptions, ScriptResult } from "./script.mts";
+import type { CriterionResult } from "./validate.mts";
 
 /** Returns the typed input or throws. Zod and similar schemas work as they are. */
 export type InputSchema<T> = ((input: unknown) => T) | { parse(input: unknown): T };
@@ -28,6 +34,52 @@ export type InvocationContext = {
   signal: AbortSignal | undefined;
 };
 
+export type AgentOptions = {
+  /** Default "edit". */
+  permissionMode?: PermissionMode;
+  /** The answer must be JSON of this shape; it is returned as `output`. */
+  outputSchema?: JsonSchema;
+  /** Relative to the project root, which is the default. */
+  cwd?: string;
+  /** Waits for a quota reset before giving up. Default 3. */
+  maxWaits?: number;
+};
+
+/** Stored as the step output; the full session is in `logFile`. */
+export type AgentResult = StepSummary & {
+  output?: unknown;
+  /** Profile entries considered by the successful step. */
+  attempts: ProfileAttempt[];
+};
+
+export type ValidateOptions = {
+  criteria: string[];
+  /** Default "low". */
+  profile?: string;
+  /** Added to the validator instructions. */
+  prompt?: string;
+  /** Evidence the validator cannot produce itself, such as `script` results. */
+  context?: unknown;
+  cwd?: string;
+  maxWaits?: number;
+};
+
+export type ValidationResult = Omit<AgentResult, "output"> & {
+  /** One entry per criterion, in the order given. */
+  criteria: CriterionResult[];
+  allSatisfied: boolean;
+  /** At least one criterion could not be verified. */
+  indeterminate: boolean;
+};
+
+export type ApprovalResult =
+  | { decision: "approve" | "reject"; comment?: string; by: string }
+  | { decision: "timeout"; comment?: undefined; by?: undefined };
+
+export type AnswerResult =
+  | { timedOut: false; answer: string; by: string }
+  | { timedOut: true; answer?: undefined; by?: undefined };
+
 export type WorkflowContext<T = unknown> = {
   input: T;
   step: GetStepTools<Inngest.Any>;
@@ -43,6 +95,22 @@ export type WorkflowContext<T = unknown> = {
   agentStep(stepId: string, harness: Harness, options: AgentStepOptions): Promise<HarnessResult>;
   /** Like step.run, for anything that counts as an invocation (scripts, custom agents). */
   invoke<R>(stepId: string, action: (context: InvocationContext) => R | Promise<R>): Promise<R>;
+  /**
+   * Runs an agent of a model profile (default "mid") as a durable step, falling back through the
+   * profile and waiting for quota resets. The session is logged and counts against the run limit.
+   */
+  agent(stepId: string, profile: string | undefined, prompt: string, options?: AgentOptions): Promise<AgentResult>;
+  /**
+   * A separate read-only agent judges each criterion with evidence. It cannot run tests: run them
+   * with `script` and pass their results as `context`.
+   */
+  validate(stepId: string, options: ValidateOptions): Promise<ValidationResult>;
+  /** Runs a command without a shell. A failing command is a result, not an error. */
+  script(stepId: string, command: string, args?: string[], options?: ScriptOptions): Promise<ScriptResult>;
+  /** Pauses the run until a human approves or rejects. Default timeout "7d". */
+  approve(stepId: string, request: { message: string; timeout?: string }): Promise<ApprovalResult>;
+  /** Pauses the run until a human answers. Default timeout "7d". */
+  ask(stepId: string, request: { question: string; timeout?: string }): Promise<AnswerResult>;
 };
 
 export type Workflow = import("inngest").InngestFunction.Like;
@@ -53,6 +121,12 @@ export type AioContext = {
   /** Project root directory. */
   root: string;
   workflow<T = any>(id: string, options: WorkflowOptions<T>, handler: (context: WorkflowContext<T>) => unknown): Workflow;
+  /** Claude Code harness, for `agentStep`. `agent` uses profiles instead. */
+  claude(options?: ClaudeHarnessOptions): Harness;
+  /** Codex harness, for `agentStep`. */
+  codex(options?: CodexHarnessOptions): Harness;
+  /** Makes a harness id usable in the model profiles of this project, or replaces "claude" or "codex". */
+  registerHarness(id: string, harness: Harness): void;
   /** Scripted harness for tests: no process, no network. */
   createFakeHarness(script?: FakeScript | ((options: RunOptions, run: number) => FakeScript), id?: string): FakeHarness;
 };
