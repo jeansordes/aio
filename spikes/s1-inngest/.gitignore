@@ -1,0 +1,8 @@
+node_modules/
+data/
+logs/
+.env
+.signing-key
+projects/*/greeting.js
+projects/*/*.log
+projects/*/done.txt
