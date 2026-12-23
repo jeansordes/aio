@@ -18,7 +18,7 @@ const dataDir = join(temporary, "data");
 const root = join(temporary, "Demo App");
 const workflows = join(root, ".aio", "workflows");
 const trace = join(temporary, "trace.log");
-const ports = { AIO_PORT_INNGEST: "28288", AIO_PORT_CONNECT_GATEWAY: "28289", AIO_PORT_CONNECT_GATEWAY_GRPC: "25052", AIO_PORT_CONNECT_EXECUTOR_GRPC: "25053", AIO_PORT_REDIS: "26391" };
+const ports = { AIO_PORT_INNGEST: "28288", AIO_PORT_CONNECT_GATEWAY: "28289", AIO_PORT_CONNECT_GATEWAY_GRPC: "25052", AIO_PORT_CONNECT_EXECUTOR_GRPC: "25053", AIO_PORT_REDIS: "26391", AIO_PORT_WEB: "28290" };
 const env: NodeJS.ProcessEnv = { ...process.env, ...ports, AIO_DATA_DIR: dataDir, XDG_CONFIG_HOME: join(temporary, "config"), AIO_NO_UPDATE_CHECK: "1", AIO_STOP_TIMEOUT_MS: "10000" };
 
 const aio = (...args: string[]) => {
@@ -34,8 +34,8 @@ export default (aio: AioContext) =>
   aio.workflow<{ name: string }>(
     "hello",
     { description: "Two steps", input: (data: any) => { if (typeof data.name !== "string") throw new Error("name is required"); return data; } },
-    async ({ input, step, agentStep }) => {
-      const greeting: string = await step.run("greet", () => ${JSON.stringify(greeting)} + " " + input.name);
+    async ({ input, run, agentStep }) => {
+      const greeting: string = await run("greet", () => ${JSON.stringify(greeting)} + " " + input.name);
       const agent = aio.createFakeHarness((options) => { trace("agent:" + options.prompt.split("\\n")[0]); return { text: greeting + "!" }; });
       const result = await agentStep("agent", agent, { prompt: "Say it", model: "fake", permissionMode: "read-only" });
       return result.text;
@@ -59,13 +59,13 @@ const others = `export default (aio: any) => {
 
 const slow = `import { appendFileSync } from "node:fs";
 export default (aio: any) =>
-  aio.workflow("slow", {}, async ({ agentStep, step }: any) => {
+  aio.workflow("slow", {}, async ({ agentStep, run }: any) => {
     const agent = aio.createFakeHarness((options: any) => {
       appendFileSync(${JSON.stringify(trace)}, "slow:" + options.attempt.number + ":" + options.prompt.replace(/\\n/g, " ") + "\\n");
       return { text: "done", delayMs: 8000 };
     });
     const result = await agentStep("long", agent, { prompt: "Long work", model: "fake", permissionMode: "edit" });
-    return step.run("after", () => result.text);
+    return run("after", () => result.text);
   });
 `;
 
@@ -106,9 +106,10 @@ const loadedGeneration = (after: number) =>
 
 const traced = () => (existsSync(trace) ? readFileSync(trace, "utf8").trim().split("\n") : []);
 let seenProcesses: { pid: number; start: string }[] = [];
+const service = (s: ReturnType<typeof state>, name: string) => s.services.find((entry) => entry.service === name)!.ref;
 const remember = () => {
   const s = state();
-  seenProcesses.push(s.daemon, s.redis!, s.inngest!, ...s.workers);
+  seenProcesses.push(s.daemon, ...s.services.map(({ ref }) => ref), ...s.workers);
 };
 
 before(() => {
@@ -142,6 +143,14 @@ test("daemon runs, reloads, limits and recovers workflows", { skip: !enabled, ti
   const first = await finished(await send("hello", { name: "Ada" }));
   assert.equal(first.status, "Completed", JSON.stringify(first));
   assert.equal(first.output, "Hello Ada!");
+
+  // The web view shows the run over the graph of its workflow (spec 06.08.02).
+  assert.match(start.output, /web: +http:\/\/127\.0\.0\.1:28290/);
+  const web = async (path: string) => (await fetch(`http://127.0.0.1:28290${path}`)).json() as Promise<any>;
+  const [listed] = (await web("/api/runs")).runs;
+  const shown = await web(`/api/runs/${listed.id}`);
+  assert.deepEqual(shown.graph.nodes.map((n: any) => `${n.id}:${n.state}`), ["greet:completed", "agent:completed"]);
+  assert.match(aio("status", listed.id).output, /✓ greet\s+run/);
 
   // Edit, add a file and a broken one.
   let generation = state().worker!.generation;
@@ -190,10 +199,10 @@ test("daemon runs, reloads, limits and recovers workflows", { skip: !enabled, ti
   // The worker would otherwise drain its step: a crash takes it down too.
   for (const worker of before.workers) process.kill(worker.pid, "SIGKILL");
   await until("the daemon to die", () => !isAlive(before.daemon));
-  assert.equal(isAlive(before.redis!), true);
+  assert.equal(isAlive(service(before, "redis")), true);
   const restart = aio("daemon", "start");
   assert.equal(restart.code, 0, restart.output);
-  assert.equal(isAlive(before.redis!) || isAlive(before.inngest!), false);
+  assert.equal(isAlive(service(before, "redis")) || isAlive(service(before, "inngest")), false);
   remember();
   assert.match(readFileSync(join(dataDir, "logs", "daemon.log"), "utf8"), /stopped processes left by a previous daemon/);
   const resumed = await finished(interrupted, 330_000);

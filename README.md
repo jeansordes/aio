@@ -396,24 +396,38 @@ the reply commands. Restart the daemon after editing the file.
 | `aio init [--example <name>] [--force]` | Create `.aio/` with an example. |
 | `aio run <workflow> [json]` or `--input <file\|->` | Start a run and print its ID. `<project>/<id>` targets another project. |
 | `aio ls [--limit <n>]` | Projects, workflows, recent runs. |
-| `aio status [run]` | Steps, pending requests, result. |
+| `aio status [run]` | Steps over the workflow graph, pending requests, result. |
 | `aio watch [run]` | Follow live; `q` leaves the run running. |
 | `aio logs <run> [step] [-f]` | Agent logs. |
 | `aio cancel <run>` | Cancel; a step already executing is not interrupted. |
-| `aio open [run]` | Open the web UI. |
+| `aio open [run]` | Open the web view on a run or the run list. |
+| `aio graph [workflow]` | Steps, conditions and loops of a workflow, read from its source. |
 
 ### Logs and UI
 
 Each agent session writes its events and full prompt to
 `<data directory>/runs/<runId>/<stepId>.<attempt>.jsonl`, readable by you only and
-kept 14 days (`AIO_LOG_RETENTION_DAYS`). The Inngest web UI at
-<http://127.0.0.1:8288> shows run timelines, step outputs and lets you replay or
-cancel runs.
+kept 14 days (`AIO_LOG_RETENTION_DAYS`).
+
+Every workflow has a graph read from its source, without running it: steps (the
+`run`, `agent`, `script`, `validate`, `approve`, `ask`, `sleep`… calls), `if`/`switch`
+branches, loops and `Promise.all` groups. IDs such as `` `review-${n}` `` become
+`review-*`; functions of the same file are followed. `aio graph` prints it, and
+`aio status`, `aio watch` and the web view show each run over the graph it started with:
+iterations, the branch taken, what was skipped. A step ID without fixed text, or the
+context passed to a function of another file, is reported as a warning (also in
+`aio daemon status`).
+
+The aio web view at <http://127.0.0.1:8290> (`AIO_PORT_WEB`) lists workflows and runs
+and follows a run live over its graph. The Inngest web UI at <http://127.0.0.1:8288>
+shows engine traces and step outputs and lets you replay or cancel runs.
 
 ### Security
 
-- The UI and API have **no authentication** and listen on 127.0.0.1. `AIO_HOST` can
-  set a tailnet address; never expose them publicly.
+- The UI, the web view and the API have **no authentication** and listen on 127.0.0.1.
+  `AIO_HOST` can set a tailnet address; never expose them publicly. The web view is
+  read-only and answers only IP addresses, localhost, the machine name, `*.ts.net`
+  names and those listed in `AIO_WEB_HOSTS`.
 - `inngest start` binds the connect gateway (8289) and two gRPC ports (50052, 50053)
   on **all interfaces**, with no option to change it. Block these ports with a
   firewall on machines reachable from untrusted networks.

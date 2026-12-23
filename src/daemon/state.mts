@@ -14,6 +14,8 @@ export type DaemonState = {
   engine?: string;
   /** Engine UI and API. */
   url?: string;
+  /** aio's web view (spec 06.08.02). */
+  web?: string;
   /** Listening address, when it is not the default loopback one. */
   host?: string;
   /** Engine processes, in start order. */

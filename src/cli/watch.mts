@@ -2,6 +2,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { connectDaemon, isEnded, RunNotFoundError, type RunView } from "../client/connect.mts";
 import { clean, formatDuration, oneLine, pendingLines, recordLines, resultLines, statusOf, stepLines } from "../client/format.mts";
+import type { RunGraph } from "../graph/overlay.mts";
+import { loadRunGraph } from "../graph/run.mts";
+import { focusLines, graphRows } from "../graph/text.mts";
 import { listRunLogs, readStepLog, type LogRecord } from "../logs/index.mts";
 import { parseArgs } from "./args.mts";
 import type { CliContext } from "./main.mts";
@@ -28,7 +31,7 @@ export async function activeAgent(dataDir: string, runId: string): Promise<Agent
 export function renderFrame(
   view: RunView,
   agent: AgentTail | undefined,
-  { columns, rows, now = Date.now(), notice }: { columns: number; rows: number; now?: number; notice?: string },
+  { columns, rows, now = Date.now(), notice, graph }: { columns: number; rows: number; now?: number; notice?: string; graph?: RunGraph },
 ): string[] {
   const { run, pending } = view;
   const fit = (line: string) => (line.length > columns ? `${line.slice(0, Math.max(0, columns - 1))}…` : line);
@@ -45,12 +48,16 @@ export function renderFrame(
 
   // The latest steps win, and a third of the room (at least 3 lines) stays for the agent output.
   const stepRoom = Math.max(2, room - 1 - (agent ? Math.max(3, Math.floor(room / 3)) : 0));
-  let steps = stepLines(view.steps, now);
-  if (steps.length > stepRoom) {
-    const kept = Math.max(0, stepRoom - 1);
-    steps = [`  … ${steps.length - kept} earlier step(s)`, ...(kept ? steps.slice(-kept) : [])];
+  let steps: string[];
+  if (graph) steps = focusLines(graphRows(graph, { now }), stepRoom);
+  else {
+    steps = stepLines(view.steps, now);
+    if (steps.length > stepRoom) {
+      const kept = Math.max(0, stepRoom - 1);
+      steps = [`  … ${steps.length - kept} earlier step(s)`, ...(kept ? steps.slice(-kept) : [])];
+    }
   }
-  const body = view.steps.length ? ["", ...steps] : ["", "No step yet."];
+  const body = graph || view.steps.length ? ["", ...steps] : ["", "No step yet."];
   room -= body.length;
 
   let tail: string[] = [];
@@ -123,7 +130,8 @@ export async function watchCommand(args: string[], context: CliContext): Promise
     while (!stop.signal.aborted) {
       const agent = await activeAgent(dataDir, runId);
       if (interactive) {
-        const frame = renderFrame(view, agent, { columns: output.columns ?? 80, rows: output.rows ?? 24, notice });
+        const graph = await loadRunGraph(dataDir, view);
+        const frame = renderFrame(view, agent, { columns: output.columns ?? 80, rows: output.rows ?? 24, notice, graph });
         output.write(`\x1b[H\x1b[2J${frame.join("\r\n")}`);
       } else {
         // Plain output: only what is new since the last pass, without running clocks.

@@ -2,6 +2,7 @@
 import type { EngineServices } from "../core/engine.mts";
 import { engine as adapter } from "../engine.mts";
 import { dataDir as defaultDataDir } from "../paths.mts";
+import { startWebServer, webPortFromEnv, type WebServer } from "../web/server.mts";
 import { superviseWorker } from "../worker/supervisor.mts";
 import { processRef } from "./proc.mts";
 import { scheduleLogPruning } from "./retention.mts";
@@ -17,6 +18,7 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
   const ports = portsFromEnv(env);
   const host = hostFromEnv(env);
   const retentionDays = retentionFromEnv(env);
+  const webPort = webPortFromEnv(env);
 
   // Installed first, so a stop requested during startup is honored.
   let requestStop!: (reason: string) => void;
@@ -34,6 +36,7 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
   let worker: ReturnType<typeof superviseWorker> | undefined;
   let code = 0;
   let stopPruning: (() => void) | undefined;
+  let web: WebServer | undefined;
   try {
     save();
     state.engine = adapter.name;
@@ -54,6 +57,15 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
     state.status = "running";
     save();
     stopPruning = scheduleLogPruning(dataDir, retentionDays, log);
+    // The web view is a convenience: the daemon runs without it.
+    try {
+      web = await startWebServer({ dataDir, host, port: webPort, client: adapter.client(dataDir, engine.url), workflows: () => state.worker?.workflows ?? [], env });
+      state.web = web.url;
+      save();
+      log(`web view on ${web.url}`);
+    } catch (error) {
+      log(`warning: web view not started on port ${webPort}: ${error instanceof Error ? error.message : String(error)}`);
+    }
     log(`engine ready, UI on ${state.url}`);
     if (engine.isolation.mode === "none") {
       log(`warning: engine ports ${engine.isolation.exposedPorts.join(", ")} listen on every interface (${engine.isolation.reason})`);
@@ -78,6 +90,7 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
     }
   } finally {
     stopPruning?.();
+    await web?.close();
     state.status = "stopping";
     save();
     await worker?.stop(stopTimeoutMs);

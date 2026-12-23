@@ -2,6 +2,7 @@
 import { dataDir as defaultDataDir } from "../paths.mts";
 import { registerCwd } from "../projects/registry.mts";
 import { daemonCommand } from "./daemon.mts";
+import { graphCommand } from "./graph.mts";
 import { initCommand } from "./init.mts";
 import { logsCommand } from "./logs.mts";
 import { lsCommand } from "./ls.mts";
@@ -39,6 +40,7 @@ const COMMANDS: Record<string, (args: string[], context: CliContext) => number |
   reject: rejectCommand,
   answer: answerCommand,
   open: openCommand,
+  graph: graphCommand,
 };
 
 export async function runV3(argv: string[], options: Partial<CliContext> = {}): Promise<number> {

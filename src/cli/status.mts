@@ -2,6 +2,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { connectDaemon, isEnded, RunNotFoundError, type EngineClient, type RunView } from "../client/connect.mts";
 import { clean, formatDuration, formatTime, pendingLines, resultLines, statusOf, stepLines } from "../client/format.mts";
+import type { RunGraph } from "../graph/overlay.mts";
+import { loadRunGraph } from "../graph/run.mts";
+import { graphLines } from "../graph/text.mts";
 import { findProjectRoot, listProjects } from "../projects/registry.mts";
 import { parseArgs } from "./args.mts";
 import type { CliContext } from "./main.mts";
@@ -21,12 +24,14 @@ export async function latestRun(client: EngineClient, { cwd, dataDir }: CliConte
   return run.id;
 }
 
-export function statusLines(view: RunView, now = Date.now()): string[] {
+/** With a graph, the steps are shown in it (spec 06.08.01); without one, as a list. */
+export function statusLines(view: RunView, now = Date.now(), graph?: RunGraph): string[] {
   const { run, steps, pending } = view;
+  const stepPart = graph ? ["Steps:", ...graphLines(graph, { now })] : steps.length ? ["Steps:", ...stepLines(steps, now)] : ["Steps: none yet"];
   return [
     `Run ${run.id}  ${clean(run.workflow)}`,
     `Status: ${statusOf(view)}  (started ${formatTime(run.startedAt ?? run.queuedAt)}, ${formatDuration(run.startedAt ?? run.queuedAt, run.endedAt, now)})`,
-    ...(steps.length ? ["Steps:", ...stepLines(steps, now)] : ["Steps: none yet"]),
+    ...stepPart,
     ...(pending.length ? ["Pending:", ...pendingLines(run.id, pending)] : []),
     ...resultLines(view),
   ];
@@ -38,7 +43,7 @@ export async function statusCommand(args: string[], context: CliContext): Promis
   if (positionals.length > 1) throw new Error(STATUS_USAGE);
   const client = connectDaemon(context.dataDir);
   const view = await client.inspect(positionals[0] ?? (await latestRun(client, context)));
-  context.write(statusLines(view).join("\n"));
+  context.write(statusLines(view, Date.now(), await loadRunGraph(context.dataDir, view)).join("\n"));
   return 0;
 }
 

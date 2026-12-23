@@ -8,7 +8,7 @@
     "url": "https://github.com/jeansordes/aio.git"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ./scripts/copy-web-assets.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test && npm run test:v3",
     "test:v3": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.mts\"",
@@ -45,6 +45,7 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.356",
     "@openai/codex-sdk": "0.179.0",
+    "acorn": "8.19.2",
     "inngest": "4.28.1",
     "inngest-cli": "1.59.0",
     "yaml": "^2.8.3"

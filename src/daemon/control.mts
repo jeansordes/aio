@@ -109,11 +109,15 @@ export function formatStatus(state: DaemonState | undefined, running: boolean): 
       ? state.services.map(({ service, ref }) => `${label(service)}pid ${ref.pid}`)
       : [`${label("engine")}starting`]),
     `${label("worker")}${worker ? `${worker.status}${worker.pid ? ` (pid ${worker.pid})` : ""}, ${worker.workflows.length} workflow(s)` : "starting"}`,
-    `${label("UI")}${state.url ?? "not ready"}${state.host ? ` (listening on ${state.host})` : ""}`,
+    ...(state.web ? [`${label("web")}${state.web}`] : []),
+    `${label(state.web ? "engine UI" : "UI")}${state.url ?? "not ready"}${state.host ? ` (listening on ${state.host})` : ""}`,
     ...isolationLines(state.isolation),
   ];
   if (worker?.message) lines.push(`worker error: ${worker.message}`);
-  for (const workflow of worker?.workflows ?? []) lines.push(`  ${workflow.id}`);
+  for (const workflow of worker?.workflows ?? []) {
+    lines.push(`  ${workflow.id}`);
+    for (const warning of workflow.graphWarnings ?? []) lines.push(`    graph: ${warning}`);
+  }
   for (const error of worker?.errors ?? []) lines.push(`  failed to load ${error.file}: ${error.message}`);
   return lines.join("\n");
 }

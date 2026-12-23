@@ -17,7 +17,7 @@ export type ServiceDefinition = {
 
 /** The daemon needs the same PATH (redis-server, agent CLIs), directories and ports as this shell. */
 export function serviceEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const names = ["PATH", "AIO_DATA_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "AIO_STOP_TIMEOUT_MS", "AIO_HOST", "AIO_LOG_RETENTION_DAYS", "AIO_ENGINE_ISOLATION", ...Object.values(PORT_VARIABLES)];
+  const names = ["PATH", "AIO_DATA_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "AIO_STOP_TIMEOUT_MS", "AIO_HOST", "AIO_LOG_RETENTION_DAYS", "AIO_ENGINE_ISOLATION", "AIO_PORT_WEB", "AIO_WEB_HOSTS", ...Object.values(PORT_VARIABLES)];
   return Object.fromEntries(names.flatMap((name) => (env[name] ? [[name, env[name]!]] : [])));
 }
 

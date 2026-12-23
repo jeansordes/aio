@@ -13,6 +13,7 @@ export AIO_PORT_CONNECT_GATEWAY="${AIO_PORT_CONNECT_GATEWAY:-8389}"
 export AIO_PORT_CONNECT_GATEWAY_GRPC="${AIO_PORT_CONNECT_GATEWAY_GRPC:-50152}"
 export AIO_PORT_CONNECT_EXECUTOR_GRPC="${AIO_PORT_CONNECT_EXECUTOR_GRPC:-50153}"
 export AIO_PORT_REDIS="${AIO_PORT_REDIS:-6491}"
+export AIO_PORT_WEB="${AIO_PORT_WEB:-8390}"
 # The service unit name is fixed (aio.service): installing would replace the production one.
 if [ "$1" = "daemon" ] && { [ "$2" = "install" ] || [ "$2" = "uninstall" ]; }; then
   echo "daio: 'daemon $2' would touch the production aio service; use 'daio daemon start|stop|run'." >&2
@@ -20,7 +21,7 @@ if [ "$1" = "daemon" ] && { [ "$2" = "install" ] || [ "$2" = "uninstall" ]; }; t
 fi
 # v3 commands run from dist/: rebuild when a source is newer than the last build.
 case "$1" in
-  daemon|project|init|run|ls|status|logs|cancel|approve|reject|answer|watch|open)
+  daemon|project|init|run|ls|status|logs|cancel|approve|reject|answer|watch|open|graph)
     if [ ! -f "$ROOT/dist/cli/main.mjs" ] || [ -n "$(find "$ROOT/src" -name '*.mts' -newer "$ROOT/dist/cli/main.mjs" | head -n 1)" ]; then
       (cd "$ROOT" && npm run --silent build >&2)
       touch "$ROOT/dist/cli/main.mjs"
