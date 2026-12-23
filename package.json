@@ -14,7 +14,8 @@
     "test:v3": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.mts\"",
     "prepack": "npm run build",
     "changelog:write": "node ./scripts/write-changelog.js",
-    "release:plan": "node ./scripts/release-plan.js"
+    "release:plan": "node ./scripts/release-plan.js",
+    "typecheck:examples": "tsc -p tsconfig.examples.json"
   },
   "bin": {
     "aio": "bin/aio.js"

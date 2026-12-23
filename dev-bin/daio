@@ -5,7 +5,7 @@ export AIO_NO_UPDATE_CHECK=1
 export AIO_DEV=1
 # v3 commands run from dist/: rebuild when a source is newer than the last build.
 case "$1" in
-  daemon|project)
+  daemon|project|init|run|ls|status|logs|cancel|approve|reject|answer|watch|open)
     if [ ! -f "$ROOT/dist/cli/main.mjs" ] || [ -n "$(find "$ROOT/src" -name '*.mts' -newer "$ROOT/dist/cli/main.mjs" | head -n 1)" ]; then
       (cd "$ROOT" && npm run --silent build >&2)
       touch "$ROOT/dist/cli/main.mjs"

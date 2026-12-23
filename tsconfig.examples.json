@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "paths": { "@jeansordes/aio": ["./src/index.mts"] }
+  },
+  "include": ["examples/v3/*.ts"],
+  "exclude": []
+}
