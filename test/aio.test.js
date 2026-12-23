@@ -448,7 +448,8 @@ test("non-interactive bare aio prints the same man-style help as explicit help f
   assert.match(noArgs, /COMMANDS/);
   assert.match(noArgs, /EXAMPLES/);
   assert.match(noArgs, /VERSION/);
-  assert.match(noArgs, /Goals/);
+  assert.match(noArgs, /SCRIPTING/);
+  assert.doesNotMatch(noArgs, /aio (watch|approve|open)\b/);
   assert.doesNotMatch(noArgs, /aio (setup|observe)/);
   assert.match(noArgs, /aio update/);
 });

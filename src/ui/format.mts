@@ -1,4 +1,4 @@
-// Plain text shared by the run commands.
+// Plain text shared by the terminal interfaces (terminal UI and scripting commands).
 import type { LogRecord } from "../logs/index.mts";
 import { errorMessage, type Pending, type RunView, type StepView } from "../core/engine.mts";
 
@@ -49,8 +49,8 @@ export function pendingLines(runId: string, pending: Pending[]): string[] {
   return pending.flatMap((request) => [
     [`  ${request.kind} "${clean(request.stepId)}": ${oneLine(request.message)}${request.expiresAt ? ` (until ${formatTime(request.expiresAt)})` : ""}`],
     request.kind === "approval"
-      ? [`    aio approve ${runId} ${clean(request.stepId)}`, `    aio reject ${runId} ${clean(request.stepId)}`]
-      : [`    aio answer ${runId} ${clean(request.stepId)} "..."`],
+      ? [`    aio reply ${runId} approve --step ${clean(request.stepId)}`, `    aio reply ${runId} reject --step ${clean(request.stepId)}`]
+      : [`    aio reply ${runId} answer "..." --step ${clean(request.stepId)}`],
   ].flat());
 }
 

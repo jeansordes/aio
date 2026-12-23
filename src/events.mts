@@ -1,7 +1,7 @@
 // Signal names and payloads shared by workflow helpers, the CLI and notifications (specs 06.04.01,
 // 07.00.00). Engine-neutral: adapters deliver them as they see fit.
 
-/** Human decision on a pending approval (aio approve / aio reject). */
+/** Human decision on a pending approval (aio reply approve|reject). */
 export const APPROVAL_EVENT = "aio/approval";
 export type ApprovalEventData = {
   /** Run id of the waiting run. */
@@ -15,7 +15,7 @@ export type ApprovalEventData = {
   by: string;
 };
 
-/** Human answer to a question (aio answer). */
+/** Human answer to a question (aio reply answer). */
 export const ANSWER_EVENT = "aio/answer";
 export type AnswerEventData = {
   runId: string;

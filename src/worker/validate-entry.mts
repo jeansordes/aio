@@ -1,4 +1,4 @@
-// Child process of `aio run`: loads one project's workflows and checks the input against the schema,
+// Child process of aio when it starts a run: loads one project's workflows and checks the input against the schema,
 // so that module code of a project never runs inside the CLI process.
 import { loadWorkflows } from "../worker/load.mts";
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Run } from "../../core/engine.mts";
 import type { Span } from "./client.mts";
-import { clean, formatDuration } from "../../client/format.mts";
+import { clean, formatDuration } from "../../ui/format.mts";
 import { analyzeTrace } from "./trace.mts";
 
 const run: Run = { id: "01MAG8RSKBQ2PXTQPXFXW5DX76", workflow: "demo/appr", status: "running" };

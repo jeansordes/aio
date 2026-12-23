@@ -47,7 +47,7 @@ const goal: WorkflowModule = (aio) =>
 
       const askGuidance = async (stepId: string, question: string) => {
         const reply = await ask(stepId, {
-          question: `${question}\n\nAnswer with guidance to continue (aio answer ${runId} "..."), or "stop".`,
+          question: `${question}\n\nAnswer with guidance to continue (aio reply ${runId} answer "..."), or "stop".`,
         });
         if (reply.timedOut) throw stop("Goal not reached: no answer to the question in time.");
         if (reply.answer.trim().toLowerCase() === "stop") throw stop("Goal not reached: stopped by the user.");

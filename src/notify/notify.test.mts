@@ -56,11 +56,11 @@ test("loads the v2 configuration file, maps v2 events and rejects invalid ones",
 
 test("messages give the command to answer and bound the reason", () => {
   const approval = buildPayload({ event: "approval_required", project: "p", workflow: "w", runId: "R", reason: `Ship it?\n${"x".repeat(2000)}`, request: { kind: "approval", stepId: "ship" } }, "box");
-  assert.match(approval.message, /p\/w — approval_required\nMachine: box \| Run: R\nShip it\? x+…\nApprove: aio approve R ship\nReject: aio reject R ship$/);
+  assert.match(approval.message, /p\/w — approval_required\nMachine: box \| Run: R\nShip it\? x+…\nApprove: aio reply R approve --step ship\nReject: aio reply R reject --step ship$/);
   assert.equal(approval.message.split("\n")[2]!.length, MAX_REASON);
   assert.equal(approval.node, "ship");
   const question = buildPayload({ event: "approval_required", project: "p", workflow: "w", runId: "R", reason: "Which?", request: { kind: "question", stepId: "name" } }, "box");
-  assert.match(question.message, /Which\?\nAnswer: aio answer R name "<text>"$/);
+  assert.match(question.message, /Which\?\nAnswer: aio reply R answer "<text>" --step name$/);
   const failed = buildPayload({ event: "failed", project: "p", workflow: "w", runId: "R", reason: "Script failed\nagent output: private" }, "box");
   assert.match(failed.message, /Script failed$/);
   assert.doesNotMatch(failed.message, /private/);
