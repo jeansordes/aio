@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isAlive } from "../daemon/proc.mts";
 import { readState } from "../daemon/state.mts";
-import { portIsFree } from "../engine/net.mts";
+import { portIsFree } from "../adapters/inngest/services/net.mts";
 import { ANSWER_EVENT, APPROVAL_EVENT, PENDING_STEP_PREFIX } from "../events.mts";
 
 const enabled = process.env.AIO_INTEGRATION === "1";

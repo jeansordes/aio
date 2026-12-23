@@ -1,9 +1,9 @@
 // aio approve, aio reject and aio answer (spec 06.04.01).
 import { userInfo } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import { connectDaemon, type Client } from "../client/api.mts";
+import { connectDaemon, type EngineClient, type RunView } from "../client/connect.mts";
 import { clean, pendingLines } from "../client/format.mts";
-import { loadRunView, type Pending, type RunView } from "../client/view.mts";
+import type { Pending } from "../core/engine.mts";
 import { ANSWER_EVENT, APPROVAL_EVENT, type AnswerEventData, type ApprovalEventData } from "../events.mts";
 import { parseArgs } from "./args.mts";
 import type { CliContext } from "./main.mts";
@@ -35,7 +35,7 @@ export function selectRequest(view: RunView, kind: Pending["kind"], stepId: stri
 
 /** Waits until the run listens for the reply (an earlier event would be lost), sends it, confirms. */
 async function reply(
-  client: Client,
+  client: EngineClient,
   runId: string,
   kind: Pending["kind"],
   stepId: string | undefined,
@@ -43,17 +43,17 @@ async function reply(
   waitMs: number,
 ): Promise<{ stepId: string; received: boolean }> {
   let deadline = Date.now() + waitMs;
-  let request = selectRequest(await loadRunView(client, runId), kind, stepId);
+  let request = selectRequest(await client.inspect(runId), kind, stepId);
   while (!request.ready) {
     if (Date.now() > deadline) throw new Error(`Run ${runId} is not waiting for "${request.stepId}" yet. Try again.`);
     await sleep(200);
-    request = selectRequest(await loadRunView(client, runId), kind, request.stepId);
+    request = selectRequest(await client.inspect(runId), kind, request.stepId);
   }
   await send(request.stepId);
   deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
     await sleep(200);
-    const { pending } = await loadRunView(client, runId);
+    const { pending } = await client.inspect(runId);
     if (!pending.some((p) => p.stepId === request.stepId && p.ready)) return { stepId: request.stepId, received: true };
   }
   return { stepId: request.stepId, received: false };
@@ -71,7 +71,7 @@ async function decide(decision: ApprovalEventData["decision"], usage: string, ar
     runId,
     "approval",
     stepId,
-    (id) => client.send(APPROVAL_EVENT, { runId, stepId: id, decision, ...(comment !== undefined && { comment }), by: userName(context.env) } satisfies ApprovalEventData),
+    (id) => client.signal(APPROVAL_EVENT, { runId, stepId: id, decision, ...(comment !== undefined && { comment }), by: userName(context.env) } satisfies ApprovalEventData),
     context.waitMs ?? 10_000,
   );
   const done = `${decision === "approve" ? "Approved" : "Rejected"} "${clean(sent.stepId)}" of run ${runId}.`;
@@ -95,7 +95,7 @@ export async function answerCommand(args: string[], context: CliContext): Promis
     runId,
     "question",
     stepId,
-    (id) => client.send(ANSWER_EVENT, { runId, stepId: id, answer, by: userName(context.env) } satisfies AnswerEventData),
+    (id) => client.signal(ANSWER_EVENT, { runId, stepId: id, answer, by: userName(context.env) } satisfies AnswerEventData),
     context.waitMs ?? 10_000,
   );
   const done = `Answered "${clean(sent.stepId)}" of run ${runId}.`;

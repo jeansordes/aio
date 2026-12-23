@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { dataDir } from "../paths.mts";
+import { dataDir } from "../../../paths.mts";
 
 export type EnginePorts = {
   /** Inngest HTTP API and web UI. */

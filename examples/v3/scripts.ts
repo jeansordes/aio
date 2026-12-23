@@ -9,7 +9,7 @@ const inspect = `const ok = require('node:fs').readFileSync('.aio/script-demo.tx
 console.log(JSON.stringify({ to: ok ? 'complete' : 'prepare', summary: ok ? 'File contains koala.' : 'File needs correction.' }))`;
 
 /** Fails the run for good: a plain error would be retried. */
-const stop = (message: string) => Object.assign(new Error(message), { name: "NonRetriableError" });
+const stop = (message: string) => Object.assign(new Error(message), { name: "FatalError" });
 
 const scripts: WorkflowModule = (aio) =>
   aio.workflow("scripts", { description: "Script action and routing demonstration" }, async ({ script }) => {

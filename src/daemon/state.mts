@@ -1,6 +1,7 @@
 // PID file of the daemon (spec 06.00.01): who is running, and which processes to stop if it died.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { IsolationReport } from "../core/engine.mts";
 import type { WorkerState } from "../worker/supervisor.mts";
 import { isAlive, processRef, stopProcess, type ProcessRef } from "./proc.mts";
 
@@ -9,22 +10,32 @@ export type DaemonState = {
   status: "starting" | "running" | "stopping";
   startedAt: string;
   stopTimeoutMs: number;
-  /** Inngest UI and API. */
+  /** Engine adapter name. */
+  engine?: string;
+  /** Engine UI and API. */
   url?: string;
   /** Listening address, when it is not the default loopback one. */
   host?: string;
-  redis?: ProcessRef;
-  inngest?: ProcessRef;
+  /** Engine processes, in start order. */
+  services: { service: string; ref: ProcessRef }[];
+  isolation?: IsolationReport;
   workers: ProcessRef[];
   worker?: WorkerState;
 };
 
 export const stateFile = (dataDir: string) => join(dataDir, "daemon.json");
 
+/** State files written before 07.00.02 named the Redis and Inngest processes. */
+type LegacyState = { redis?: ProcessRef; inngest?: ProcessRef };
+
 export function readState(dataDir: string): DaemonState | undefined {
   try {
-    const state = JSON.parse(readFileSync(stateFile(dataDir), "utf8")) as DaemonState;
-    return typeof state?.daemon?.pid === "number" ? state : undefined;
+    const state = JSON.parse(readFileSync(stateFile(dataDir), "utf8")) as DaemonState & LegacyState;
+    if (typeof state?.daemon?.pid !== "number") return undefined;
+    if (!Array.isArray(state.services)) {
+      state.services = (["redis", "inngest"] as const).flatMap((service) => (state[service] ? [{ service, ref: state[service]! }] : []));
+    }
+    return state;
   } catch {
     return undefined;
   }
@@ -41,13 +52,12 @@ export const daemonRunning = (dataDir: string): DaemonState | undefined => {
   return state && isAlive(state.daemon) ? state : undefined;
 };
 
-/** Stops what a dead daemon left behind: workers first, then Inngest, then Redis. */
+/** Stops what a dead daemon left behind: workers first, then the engine services in reverse order. */
 export async function stopOrphans(state: DaemonState, timeoutMs = 10_000): Promise<string[]> {
   const stopped: string[] = [];
   const groups: [string, ProcessRef[]][] = [
     ["worker", state.workers ?? []],
-    ["inngest", state.inngest ? [state.inngest] : []],
-    ["redis", state.redis ? [state.redis] : []],
+    ...(state.services ?? []).toReversed().map(({ service, ref }): [string, ProcessRef[]] => [service, [ref]]),
   ];
   for (const [name, refs] of groups) {
     const alive = refs.filter(isAlive);
@@ -68,6 +78,7 @@ export async function acquireState(dataDir: string, stopTimeoutMs: number): Prom
     status: "starting",
     startedAt: new Date().toISOString(),
     stopTimeoutMs,
+    services: [],
     workers: [],
   };
   const orphans: string[] = [];

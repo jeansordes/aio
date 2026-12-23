@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isAlive } from "../daemon/proc.mts";
 import { readState } from "../daemon/state.mts";
-import { portIsFree } from "../engine/net.mts";
+import { portIsFree } from "../adapters/inngest/services/net.mts";
 import { APPROVAL_EVENT } from "../events.mts";
 import type { Payload } from "./message.mts";
 

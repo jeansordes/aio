@@ -1,17 +1,11 @@
 // The notification payload (v2 fields, plus the run id). Built from run metadata only:
 // workflow inputs, results, prompts and transcripts are never read.
 import { hostname } from "node:os";
+import type { RunNotice } from "../core/engine.mts";
 import type { NotificationEvent } from "./config.mts";
 
-export type Notice = {
-  event: NotificationEvent;
-  project: string;
-  workflow: string;
-  runId?: string | undefined;
-  /** Error, approval message or question. */
-  reason?: string | undefined;
-  request?: { kind: "approval" | "question"; stepId: string } | undefined;
-};
+/** Error, approval message or question in `reason`. */
+export type Notice = RunNotice;
 
 export type Payload = {
   event: NotificationEvent;

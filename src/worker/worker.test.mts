@@ -6,12 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Inngest } from "inngest";
 import { registerProject } from "../projects/registry.mts";
 import { loadWorkflows, workflowSignature } from "./load.mts";
 import { superviseWorker, type WorkerState } from "./supervisor.mts";
-
-const fakeInngest = () => ({ createFunction: (options: unknown, handler: unknown) => ({ options, handler }) }) as unknown as Inngest.Any;
 
 const temporary = realpathSync(mkdtempSync(join(tmpdir(), "aio-worker-")));
 after(() => rmSync(temporary, { recursive: true, force: true }));
@@ -29,7 +26,7 @@ const valid = 'import type { AioContext } from "@jeansordes/aio";\nexport defaul
 test("loads every project's TypeScript files and reports the failing ones", async () => {
   const a = project("a", { "one.ts": valid, "broken.ts": "throw new Error('nope')", "types.d.ts": "x", "old.yaml": "version: 2" });
   const b = project("b", { "one.ts": valid, "two.ts": valid, "no-export.ts": "export const x: number = 1" });
-  const loaded = await loadWorkflows([a, b], fakeInngest(), join(temporary, "data"));
+  const loaded = await loadWorkflows([a, b], join(temporary, "data"));
   assert.deepEqual(loaded.workflows.map((w) => w.id), ["a/one", "b/one"]);
   assert.deepEqual(
     loaded.errors.map((e) => `${e.project}:${e.message.slice(0, 26)}`).sort(),

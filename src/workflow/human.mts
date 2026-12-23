@@ -1,25 +1,19 @@
 // Human requests (spec 06.04.01): the pending request is recorded as a step output, then the run
-// waits for the matching event. Nothing stays open while it waits.
-import { NonRetriableError } from "inngest";
-import { ANSWER_EVENT, APPROVAL_EVENT, PENDING_STEP_PREFIX, type PendingRequest } from "../events.mts";
-import { PENDING_EVENT, pendingNotifyStep, type PendingEventData } from "../notify/events.mts";
+// waits for the matching signal. Nothing stays open while it waits.
+import type { DurableSteps } from "../core/durable.mts";
+import { ANSWER_EVENT, APPROVAL_EVENT, PENDING_EVENT, PENDING_STEP_PREFIX, type PendingEventData, type PendingRequest } from "../events.mts";
 import { parseDuration, timeoutError } from "./limits.mts";
 
 export const DEFAULT_HUMAN_TIMEOUT = "7d";
 
-/** Ids are written into the match expression: this set cannot end a quoted string. */
-const SAFE_ID = /^[A-Za-z0-9_.:-]+$/;
-
-/** CEL on the awaited event (`async`). */
-export function matchExpression(runId: string, stepId: string): string {
-  for (const id of [runId, stepId]) {
-    if (!SAFE_ID.test(id)) throw new NonRetriableError(`Invalid ID "${id}": use letters, digits, "_", "-", "." and ":".`);
-  }
-  return `async.data.runId == '${runId}' && async.data.stepId == '${stepId}'`;
-}
+/**
+ * Step emitting PENDING_EVENT. The prefix hides it from run views (they ignore an output without a
+ * request), and "/" cannot appear in a step ID, so it never collides with a recorded request.
+ */
+export const pendingNotifyStep = (stepId: string) => `${PENDING_STEP_PREFIX}notify/${stepId}`;
 
 export async function waitForHuman(options: {
-  step: any;
+  steps: DurableSteps;
   runId: string;
   stepId: string;
   kind: PendingRequest["kind"];
@@ -29,10 +23,9 @@ export async function waitForHuman(options: {
   deadline: number | undefined;
   workflowTimeout: string | undefined;
 }): Promise<Record<string, any> | null> {
-  const { step, runId, stepId, kind, message, timeout = DEFAULT_HUMAN_TIMEOUT, deadline, workflowTimeout } = options;
-  const match = matchExpression(runId, stepId);
+  const { steps, runId, stepId, kind, message, timeout = DEFAULT_HUMAN_TIMEOUT, deadline, workflowTimeout } = options;
   const duration = parseDuration(timeout);
-  const request: PendingRequest & { capped: boolean; seconds: number } = await step.run(
+  const request: PendingRequest & { capped: boolean; seconds: number } = await steps.run(
     `${PENDING_STEP_PREFIX}${stepId}`,
     () => {
       const now = Date.now();
@@ -47,9 +40,9 @@ export async function waitForHuman(options: {
       };
     },
   );
-  // Always sent, whatever the configuration, so that replays see the same steps.
+  // Always emitted, whatever the configuration, so that replays see the same steps.
   try {
-    await step.sendEvent(pendingNotifyStep(stepId), {
+    await steps.emit(pendingNotifyStep(stepId), {
       name: PENDING_EVENT,
       data: { runId, stepId, kind, message: message.slice(0, 1000) } satisfies PendingEventData,
     });
@@ -57,11 +50,12 @@ export async function waitForHuman(options: {
     // A notification is never worth failing the run.
     console.error(`[worker] could not announce the request ${stepId}: ${(error as Error).message}`);
   }
-  const event = await step.waitForEvent(stepId, {
-    event: kind === "approval" ? APPROVAL_EVENT : ANSWER_EVENT,
-    timeout: `${request.seconds}s`,
-    if: match,
+  const data = await steps.waitForSignal(stepId, {
+    name: kind === "approval" ? APPROVAL_EVENT : ANSWER_EVENT,
+    runId,
+    stepId,
+    timeoutSeconds: request.seconds,
   });
-  if (!event && request.capped) throw timeoutError(workflowTimeout!);
-  return event ? event.data : null;
+  if (!data && request.capped) throw timeoutError(workflowTimeout!);
+  return data;
 }

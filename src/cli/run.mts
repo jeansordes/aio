@@ -4,9 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { connectDaemon } from "../client/api.mts";
+import { connectDaemon } from "../client/connect.mts";
 import { readState } from "../daemon/state.mts";
-import { runEvent } from "../events.mts";
 import { findProjectRoot, listProjects, type Project } from "../projects/registry.mts";
 import { sibling } from "../runtime.mts";
 import { workflowDir } from "../worker/load.mts";
@@ -100,17 +99,8 @@ export async function runCommand(args: string[], context: CliContext): Promise<n
   const client = connectDaemon(dataDir);
   const { project, id } = resolveWorkflow(name, cwd, dataDir);
   await waitForWorkflow(dataDir, project, id, context.waitMs ?? 10_000);
-  const event = runEvent(project.name, id);
-  await validateInput({ project, event, input, dataDir }, env);
-
-  const eventId = await client.send(event, input);
-  const deadline = Date.now() + 3 * (context.waitMs ?? 10_000);
-  for (;;) {
-    const [runId] = await client.eventRunIds(eventId);
-    if (runId) return write(runId), 0;
-    if (Date.now() > deadline) {
-      throw new Error(`Event ${eventId} was sent but no run has started yet. See: aio ls and aio daemon status`);
-    }
-    await sleep(200);
-  }
+  await validateInput({ project, workflow: `${project.name}/${id}`, input, dataDir }, env);
+  const runId = await client.startRun(project.name, id, input, { timeoutMs: 3 * (context.waitMs ?? 10_000) });
+  write(runId);
+  return 0;
 }

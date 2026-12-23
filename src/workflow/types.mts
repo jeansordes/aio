@@ -1,5 +1,6 @@
-// Public types of workflow files (spec 06.01.00). Workflow files only need `import type`.
-import type { GetStepTools, Inngest } from "inngest";
+// Public types of workflow files (specs 06.01.00, 07.00.01). Workflow files only need `import type`.
+// Nothing here names the engine: see src/core for the ports.
+import type { Logger, RunnableWorkflow } from "../core/durable.mts";
 import type { ClaudeHarnessOptions } from "../harness/claude.mts";
 import type { CodexHarnessOptions } from "../harness/codex.mts";
 import type { FakeHarness, FakeScript, Harness, HarnessResult, JsonSchema, PermissionMode, RunOptions } from "../harness/index.mts";
@@ -82,18 +83,25 @@ export type AnswerResult =
 
 export type WorkflowContext<T = unknown> = {
   input: T;
-  step: GetStepTools<Inngest.Any>;
-  event: { name: string; data: any; ts?: number; id?: string };
   runId: string;
   /** 0-based retry number of the current execution. */
   attempt: number;
-  logger: { info(...args: unknown[]): void; warn(...args: unknown[]): void; error(...args: unknown[]): void };
+  logger: Logger;
+  /**
+   * Runs `action` once as a durable step: on a replay or after a restart its stored result is
+   * returned. The result must be JSON. Not counted against maxInvocations.
+   */
+  run<R>(stepId: string, action: () => R | Promise<R>): Promise<Awaited<R>>;
+  /** Suspends the run, without a process waiting, for a duration such as "10m" or "2h". */
+  sleep(stepId: string, duration: string): Promise<void>;
+  /** Suspends the run until a time. */
+  sleepUntil(stepId: string, until: Date | string): Promise<void>;
   /**
    * Runs an agent session as one durable step, counted against the run limit.
    * A retried or resumed step tells the agent to inspect the project first.
    */
   agentStep(stepId: string, harness: Harness, options: AgentStepOptions): Promise<HarnessResult>;
-  /** Like step.run, for anything that counts as an invocation (scripts, custom agents). */
+  /** Like run, for anything that counts as an invocation (scripts, custom agents). */
   invoke<R>(stepId: string, action: (context: InvocationContext) => R | Promise<R>): Promise<R>;
   /**
    * Runs an agent of a model profile (default "mid") as a durable step, falling back through the
@@ -113,7 +121,8 @@ export type WorkflowContext<T = unknown> = {
   ask(stepId: string, request: { question: string; timeout?: string }): Promise<AnswerResult>;
 };
 
-export type Workflow = import("inngest").InngestFunction.Like;
+/** What aio.workflow returns; the engine adapter turns it into engine functions. */
+export type Workflow = RunnableWorkflow;
 
 export type AioContext = {
   /** Registered project name. */

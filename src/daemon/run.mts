@@ -1,5 +1,6 @@
 // The daemon (spec 06.00.01): engine services plus the worker, stopped as one unit.
-import { startEngine, type Engine } from "../engine/index.mts";
+import type { EngineServices } from "../core/engine.mts";
+import { engine as adapter } from "../engine.mts";
 import { dataDir as defaultDataDir } from "../paths.mts";
 import { superviseWorker } from "../worker/supervisor.mts";
 import { processRef } from "./proc.mts";
@@ -29,31 +30,37 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
   const { state, orphans } = await acquireState(dataDir, stopTimeoutMs);
   if (orphans.length) log(`stopped processes left by a previous daemon: ${orphans.join(", ")}`);
   const save = () => writeState(dataDir, state);
-  let engine: Engine | undefined;
+  let engine: EngineServices | undefined;
   let worker: ReturnType<typeof superviseWorker> | undefined;
   let code = 0;
   let stopPruning: (() => void) | undefined;
   try {
     save();
-    engine = await startEngine({
+    state.engine = adapter.name;
+    engine = await adapter.start({
       dataDir,
       host,
       ports,
+      env,
       onSpawn: (service, pid) => {
-        state[service] = processRef(pid);
+        state.services = [...state.services.filter((s) => s.service !== service), { service, ref: processRef(pid) }];
         save();
       },
     });
-    const clientEnv = engine.clientEnv();
-    state.url = clientEnv.INNGEST_BASE_URL!;
+    const workerEnv = engine.workerEnv();
+    state.url = engine.url;
+    state.isolation = engine.isolation;
     if (host !== "127.0.0.1") state.host = host;
     state.status = "running";
     save();
     stopPruning = scheduleLogPruning(dataDir, retentionDays, log);
     log(`engine ready, UI on ${state.url}`);
+    if (engine.isolation.mode === "none") {
+      log(`warning: engine ports ${engine.isolation.exposedPorts.join(", ")} listen on every interface (${engine.isolation.reason})`);
+    }
     worker = superviseWorker({
       dataDir,
-      env: { ...env, ...clientEnv },
+      env: { ...env, ...workerEnv },
       onState: (workerState) => {
         state.worker = workerState;
         save();

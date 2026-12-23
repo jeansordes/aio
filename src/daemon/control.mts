@@ -86,21 +86,34 @@ export async function stopDaemon(dataDir: string): Promise<"stopped" | "forced" 
   return forced ? "forced" : "stopped";
 }
 
+/** Spec 07.02.01: say when engine ports are reachable from other machines. */
+export function isolationLines(isolation: DaemonState["isolation"]): string[] {
+  if (!isolation) return [];
+  if (isolation.mode === "namespace") return [`isolation:  private network namespace (only the UI and gateway are relayed)`];
+  return [
+    `isolation:  none (${isolation.reason ?? "unavailable"})`,
+    `warning:    ports ${isolation.exposedPorts.join(", ")} listen on every interface; block them with a firewall`,
+  ];
+}
+
 export function formatStatus(state: DaemonState | undefined, running: boolean): string {
   if (!state || !running) {
     const stale = state ? " (a previous daemon did not stop cleanly; the next start cleans up)" : "";
     return `aio daemon: not running${stale}`;
   }
   const worker = state.worker;
+  const label = (name: string) => `${name}:`.padEnd(12);
   const lines = [
     `aio daemon: ${state.status} (pid ${state.daemon.pid}, since ${state.startedAt})`,
-    `redis:      ${state.redis ? `pid ${state.redis.pid}` : "starting"}`,
-    `inngest:    ${state.inngest ? `pid ${state.inngest.pid}` : "starting"}`,
-    `worker:     ${worker ? `${worker.status}${worker.pid ? ` (pid ${worker.pid})` : ""}, ${worker.workflows.length} workflow(s)` : "starting"}`,
-    `UI:         ${state.url ?? "not ready"}${state.host ? ` (listening on ${state.host})` : ""}`,
+    ...(state.services.length
+      ? state.services.map(({ service, ref }) => `${label(service)}pid ${ref.pid}`)
+      : [`${label("engine")}starting`]),
+    `${label("worker")}${worker ? `${worker.status}${worker.pid ? ` (pid ${worker.pid})` : ""}, ${worker.workflows.length} workflow(s)` : "starting"}`,
+    `${label("UI")}${state.url ?? "not ready"}${state.host ? ` (listening on ${state.host})` : ""}`,
+    ...isolationLines(state.isolation),
   ];
   if (worker?.message) lines.push(`worker error: ${worker.message}`);
-  for (const workflow of worker?.workflows ?? []) lines.push(`  ${workflow.id}  ${workflow.event}`);
+  for (const workflow of worker?.workflows ?? []) lines.push(`  ${workflow.id}`);
   for (const error of worker?.errors ?? []) lines.push(`  failed to load ${error.file}: ${error.message}`);
   return lines.join("\n");
 }

@@ -1,24 +1,7 @@
-// What a run is doing, read from its trace: steps, and the human requests it waits on.
-import { PENDING_STEP_PREFIX, type PendingRequest } from "../events.mts";
-import { type Client, isEnded, type Run, RunNotFoundError, type Span } from "./api.mts";
-
-export type StepView = {
-  /** Step ID; undefined while the engine only knows that a step is executing. */
-  name?: string;
-  status: string;
-  startedAt?: string;
-  endedAt?: string;
-  attempts: number;
-  /** Decision, answer or error, in a few words. */
-  detail?: string;
-};
-
-export type Pending = PendingRequest & {
-  /** The run is already waiting for the event, so a reply sent now is received. */
-  ready: boolean;
-};
-
-export type RunView = { run: Run; steps: StepView[]; pending: Pending[]; output?: unknown };
+// What a run is doing, read from its Inngest trace: steps, and the human requests it waits on.
+import { errorMessage, isEnded, RunNotFoundError, type Pending, type Run, type RunView, type StepView } from "../../core/engine.mts";
+import { PENDING_STEP_PREFIX, type PendingRequest } from "../../events.mts";
+import type { InngestApi, Span } from "./client.mts";
 
 const INTERNAL_STEPS = new Set(["aio-run-start"]);
 const WAIT = "WAIT_FOR_EVENT";
@@ -34,13 +17,6 @@ function stepSpans(root: Span | undefined): { span: Span; attempts: number }[] {
     steps.set(key, { span, attempts });
   }
   return [...steps.values()];
-}
-
-export function errorMessage(value: unknown): string | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const error = value as { message?: unknown; error?: unknown };
-  if (typeof error.message === "string") return error.message;
-  return errorMessage(error.error);
 }
 
 function detail(span: Span): string | undefined {
@@ -102,7 +78,7 @@ export function analyzeTrace(run: Run, root: Span | undefined): Pick<RunView, "s
   return { steps, pending };
 }
 
-export async function loadRunView(client: Client, runId: string): Promise<RunView> {
+export async function inspectRun(client: InngestApi, runId: string): Promise<RunView> {
   const run = await client.getRun(runId);
   if (!run) throw new RunNotFoundError(runId);
   const root = await client.trace(runId);

@@ -1,8 +1,7 @@
 // aio watch: live view of a run (spec 06.05.02). It only reads: leaving it changes nothing.
 import { setTimeout as sleep } from "node:timers/promises";
-import { connectDaemon, isEnded, RunNotFoundError } from "../client/api.mts";
+import { connectDaemon, isEnded, RunNotFoundError, type RunView } from "../client/connect.mts";
 import { clean, formatDuration, oneLine, pendingLines, recordLines, resultLines, statusOf, stepLines } from "../client/format.mts";
-import { loadRunView, type RunView } from "../client/view.mts";
 import { listRunLogs, readStepLog, type LogRecord } from "../logs/index.mts";
 import { parseArgs } from "./args.mts";
 import type { CliContext } from "./main.mts";
@@ -91,7 +90,7 @@ export async function watchCommand(args: string[], context: CliContext): Promise
   if (positionals.length > 1) throw new Error(WATCH_USAGE);
   const client = connectDaemon(dataDir);
   const runId = positionals[0] ?? (await latestRun(client, context));
-  let view = await loadRunView(client, runId);
+  let view = await client.inspect(runId);
 
   const output: Terminal = context.stdout ?? process.stdout;
   const input: Keyboard = context.stdin ?? process.stdin;
@@ -150,7 +149,7 @@ export async function watchCommand(args: string[], context: CliContext): Promise
       await sleep(context.pollMs ?? 1000, undefined, { signal: AbortSignal.any([stop.signal, redraw.signal]) }).catch(() => {});
       if (stop.signal.aborted) break;
       try {
-        view = await loadRunView(client, runId);
+        view = await client.inspect(runId);
         notice = undefined;
       } catch (error) {
         if (error instanceof RunNotFoundError) throw error;

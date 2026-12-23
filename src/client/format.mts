@@ -1,6 +1,6 @@
 // Plain text shared by the run commands.
 import type { LogRecord } from "../logs/index.mts";
-import { errorMessage, type Pending, type RunView, type StepView } from "./view.mts";
+import { errorMessage, type Pending, type RunView, type StepView } from "../core/engine.mts";
 
 /** Agent output and workflow messages are untrusted: no escape sequences reach the terminal. */
 export const clean = (text: string): string =>

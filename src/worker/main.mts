@@ -1,17 +1,17 @@
 // Worker process, spawned by the daemon: one per generation of the workflow files, so every reload
 // starts with an empty module cache. It reports over IPC and drains before exiting.
-import { Inngest } from "inngest";
-import { connect } from "inngest/connect";
-import { createNotifier, NOTIFY_FUNCTION_ID } from "../notify/index.mts";
-import { listProjects } from "../projects/registry.mts";
+import type { WorkerConnection } from "../core/engine.mts";
+import { engine } from "../engine.mts";
+import { createNotifier } from "../notify/index.mts";
 import { dataDir } from "../paths.mts";
+import { listProjects } from "../projects/registry.mts";
 import { loadWorkflows } from "./load.mts";
 import type { WorkerMessage } from "./supervisor.mts";
 
 const report = (message: WorkerMessage) =>
   new Promise<void>((resolve) => (process.connected ? process.send!(message, () => resolve()) : resolve()));
 
-let connection: Awaited<ReturnType<typeof connect>> | undefined;
+let connection: WorkerConnection | undefined;
 let closing = false;
 
 async function shutdown(limitMs?: number): Promise<void> {
@@ -30,21 +30,17 @@ process.on("disconnect", () => void shutdown(Number(process.env.AIO_STOP_TIMEOUT
 try {
   const data = dataDir();
   const generation = process.env.AIO_WORKER_GENERATION ?? "1";
-  // A new app version on each load makes the server drop removed functions.
-  const inngest = new Inngest({ id: "aio", appVersion: `${Date.now()}-${generation}` });
-  const { functions, workflows, errors } = await loadWorkflows(listProjects(data), inngest, data);
+  const { definitions, workflows, errors } = await loadWorkflows(listProjects(data), data);
   for (const error of errors) console.error(`[worker] ${error.file}: ${error.message}`);
-  const notifier = workflows.some((w) => w.id === NOTIFY_FUNCTION_ID)
-    ? console.error(`[worker] notifications disabled: the workflow ${NOTIFY_FUNCTION_ID} uses their ID`)
-    : createNotifier({ inngest, log: (message) => console.error(`[worker] ${message}`) });
-  if (notifier) functions.push(notifier);
-  // Connect needs at least one function to register the app.
-  const placeholder = inngest.createFunction({ id: "aio-idle", triggers: [{ event: "aio/idle" }] }, () => null);
+  const lifecycle = createNotifier({ log: (message) => console.error(`[worker] ${message}`) });
   if (!closing) {
-    connection = await connect({
-      apps: [{ client: inngest, functions: functions.length ? (functions as any[]) : [placeholder] }],
+    connection = await engine.connectWorker({
+      workflows: definitions,
+      ...(lifecycle && { lifecycle }),
+      version: `${Date.now()}-${generation}`,
       instanceId: `aio-worker-${process.pid}`,
-      handleShutdownSignals: [],
+      env: process.env,
+      logger: console,
     });
     console.log(`[worker ${process.pid}] connected with ${workflows.length} workflow(s)`);
     await report({ type: "ready", workflows, errors });

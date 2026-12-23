@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { configDir } from "../paths.mts";
 
-export type NotificationEvent = "started" | "completed" | "failed" | "approval_required" | "cancelled";
+import type { RunNoticeEvent } from "../core/engine.mts";
+
+export type NotificationEvent = RunNoticeEvent;
 
 export type TargetType = "webhook" | "ntfy" | "discord" | "pushover";
 

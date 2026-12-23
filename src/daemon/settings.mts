@@ -1,23 +1,18 @@
 // Daemon settings come from the environment; `daemon install` copies them into the service.
-import type { EnginePorts } from "../engine/index.mts";
+import { engine } from "../engine.mts";
 import { DEFAULT_RETENTION_DAYS } from "../logs/index.mts";
 
-export const PORT_VARIABLES: Record<keyof EnginePorts, string> = {
-  inngest: "AIO_PORT_INNGEST",
-  connectGateway: "AIO_PORT_CONNECT_GATEWAY",
-  connectGatewayGrpc: "AIO_PORT_CONNECT_GATEWAY_GRPC",
-  connectExecutorGrpc: "AIO_PORT_CONNECT_EXECUTOR_GRPC",
-  redis: "AIO_PORT_REDIS",
-};
+/** Environment variables naming the engine ports. */
+export const PORT_VARIABLES: Record<string, string> = engine.portVariables;
 
-export function portsFromEnv(env: NodeJS.ProcessEnv): Partial<EnginePorts> {
-  const ports: Partial<EnginePorts> = {};
+export function portsFromEnv(env: NodeJS.ProcessEnv): Record<string, number> {
+  const ports: Record<string, number> = {};
   for (const [name, variable] of Object.entries(PORT_VARIABLES)) {
     const value = env[variable];
     if (value === undefined || value === "") continue;
     const port = Number(value);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`${variable} must be a port number, got "${value}".`);
-    ports[name as keyof EnginePorts] = port;
+    ports[name] = port;
   }
   return ports;
 }

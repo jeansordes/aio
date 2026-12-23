@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { portIsFree } from "../engine/net.mts";
+import { portIsFree } from "../adapters/inngest/services/net.mts";
 import { isAlive } from "./proc.mts";
 import { readState } from "./state.mts";
 

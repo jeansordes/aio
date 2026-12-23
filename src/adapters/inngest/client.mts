@@ -1,19 +1,9 @@
-// Client of the local engine, for the run commands (specs 06.05.00). Endpoints of inngest-cli 1.59.
-import { requireDaemon } from "../daemon/control.mts";
-import { ensureKeys } from "../engine/keys.mts";
-import { NOTIFY_FUNCTION_ID } from "../events.mts";
-
-export type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "skipped";
-
-export type Run = {
-  id: string;
-  /** "<project>/<workflow id>". */
-  workflow: string;
-  status: RunStatus;
-  queuedAt?: string;
-  startedAt?: string;
-  endedAt?: string;
-};
+// HTTP API of the local Inngest server (specs 06.05.00, 07.01.00). Endpoints of inngest-cli 1.59.
+import { setTimeout as sleep } from "node:timers/promises";
+import { RunNotFoundError, type EngineClient, type Run, type RunStatus } from "../../core/engine.mts";
+import { NOTIFY_FUNCTION_ID, runEvent } from "./names.mts";
+import { ensureKeys } from "./services/keys.mts";
+import { inspectRun } from "./trace.mts";
 
 export type Span = {
   name: string;
@@ -27,7 +17,7 @@ export type Span = {
   children?: Span[];
 };
 
-export type Client = {
+export type InngestApi = {
   /** Base URL of the engine API and UI. */
   url: string;
   /** Returns the event ID. */
@@ -43,14 +33,6 @@ export type Client = {
   output(runId: string): Promise<unknown>;
   cancel(runId: string): Promise<void>;
 };
-
-export const isEnded = (status: RunStatus): boolean => status !== "queued" && status !== "running";
-
-export class RunNotFoundError extends Error {
-  constructor(runId: string) {
-    super(`Run not found: ${runId}. See: aio ls`);
-  }
-}
 
 /** Run IDs are ULIDs: anything else never reaches a URL. */
 export const isRunId = (value: string) => /^[0-9A-HJKMNP-TV-Z]{26}$/i.test(value);
@@ -75,7 +57,7 @@ const toRun = (raw: RawRun): Run => ({
 
 export type ClientOptions = { url: string; signingKey: string; eventKey: string; timeoutMs?: number };
 
-export function createClient({ url, signingKey, eventKey, timeoutMs = 10_000 }: ClientOptions): Client {
+export function createApi({ url, signingKey, eventKey, timeoutMs = 10_000 }: ClientOptions): InngestApi {
   async function request(path: string, init: RequestInit = {}, missing: number[] = []): Promise<any> {
     let response: Response;
     let text: string;
@@ -132,10 +114,38 @@ export function createClient({ url, signingKey, eventKey, timeoutMs = 10_000 }: 
   };
 }
 
-/** Client of the running daemon; throws DaemonNotRunningError without one. */
-export function connectDaemon(dataDir: string): Client {
-  const { url } = requireDaemon(dataDir);
-  if (!url) throw new Error("The aio daemon has no engine URL yet. See: aio daemon status");
+export const uiUrl = (base: string, runId?: string) =>
+  runId ? `${base}/run?runID=${encodeURIComponent(runId)}` : `${base}/runs`;
+
+/** The EngineClient port on top of the HTTP API. */
+export function createEngineClient(api: InngestApi): EngineClient {
+  return {
+    url: api.url,
+    uiUrl: (runId) => uiUrl(api.url, runId),
+    async startRun(project, workflowId, input, { timeoutMs = 30_000 } = {}) {
+      const eventId = await api.send(runEvent(project, workflowId), input);
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const [runId] = await api.eventRunIds(eventId);
+        if (runId) return runId;
+        if (Date.now() > deadline) {
+          throw new Error(`Event ${eventId} was sent but no run has started yet. See: aio ls and aio daemon status`);
+        }
+        await sleep(200);
+      }
+    },
+    listRuns: (limit) => api.listRuns(limit),
+    getRun: (runId) => api.getRun(runId),
+    inspect: (runId) => inspectRun(api, runId),
+    cancel: (runId) => api.cancel(runId),
+    async signal(name, data) {
+      await api.send(name, data);
+    },
+  };
+}
+
+/** Client of the engine started by the daemon of `dataDir`. */
+export function engineClient(dataDir: string, url: string): EngineClient {
   const { signingKey, eventKey } = ensureKeys(dataDir);
-  return createClient({ url, signingKey, eventKey });
+  return createEngineClient(createApi({ url, signingKey, eventKey }));
 }

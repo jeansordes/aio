@@ -4,12 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Inngest } from "inngest";
+import { isFatal, type RunnableWorkflow } from "../core/durable.mts";
 import { ANSWER_EVENT, APPROVAL_EVENT } from "../events.mts";
 import { HarnessError } from "../harness/contract.mts";
 import { createProfileSource } from "./agents.mts";
 import { createAioContext } from "./define.mts";
-import { matchExpression } from "./human.mts";
 import { INTERRUPTED_NOTICE } from "./interrupted.mts";
 import { runScript, SCRIPT_OUTPUT_LIMIT } from "./script.mts";
 import { checkValidation } from "./validate.mts";
@@ -18,8 +17,9 @@ import { checkValidation } from "./validate.mts";
 type Waits = (id: string, options: any) => unknown;
 class Interrupt {}
 
-async function execute(fn: unknown, { wait = () => null, runId = "run-1" }: { wait?: Waits; runId?: string } = {}) {
-  const { handler } = fn as { handler: (context: any) => Promise<unknown> };
+type Runnable = Pick<RunnableWorkflow, "execute">;
+
+async function execute(fn: Runnable, { wait = () => null, runId = "run-1" }: { wait?: Waits; runId?: string } = {}) {
   const memo = new Map<string, { value?: string; error?: Error }>();
   const steps: { op: string; id: string; value?: any }[] = [];
   let attempt = 0;
@@ -38,7 +38,7 @@ async function execute(fn: unknown, { wait = () => null, runId = "run-1" }: { wa
         steps.push({ op, id, value });
         attempt = 0;
       } catch (error) {
-        if ((error as Error).name === "NonRetriableError" || attempt >= 2) {
+        if (isFatal(error) || attempt >= 2) {
           memo.set(key, { error: Object.assign(new Error((error as Error).message), { name: (error as Error).name }) });
           attempt = 0;
         } else attempt += 1;
@@ -48,10 +48,11 @@ async function execute(fn: unknown, { wait = () => null, runId = "run-1" }: { wa
     const step = {
       run: (id: string, action: () => unknown) => next("run", id, action),
       sleepUntil: (id: string, until: string) => next("sleep", id, () => until),
-      waitForEvent: (id: string, options: any) => next("wait", id, () => wait(id, options)),
+      waitForSignal: (id: string, options: any) => next("wait", id, () => wait(id, options)),
+      emit: async () => {},
     };
     try {
-      const result: any = await handler({ event: { name: "e", data: {} }, step, runId, attempt, logger: console });
+      const result: any = await fn.execute({ input: {}, steps: step as any, runId, attempt, logger: console });
       return { result, steps };
     } catch (error) {
       if (!(error instanceof Interrupt)) throw Object.assign(error as Error, { steps });
@@ -84,7 +85,6 @@ const env = { ...process.env, XDG_CONFIG_HOME: join(temporary, "config"), INNGES
 const warnings: string[] = [];
 const context = () =>
   createAioContext({
-    inngest: { createFunction: (options: any, handler: any) => ({ options, handler }) } as unknown as Inngest.Any,
     project: "demo", root, dataDir, env,
     profiles: createProfileSource(env, (message) => warnings.push(message)),
   });
@@ -128,17 +128,17 @@ test("agent sleeps until the reset and retries under a new step ID", async () =>
   const reset = new Date(Date.now() + 200);
   const first = aio.createFakeHarness((_, run) => (run === 0 ? { error: quota(reset) } : { text: "back" }), "first");
   aio.registerHarness("first", first);
-  const { handler } = aio.workflow("wait", {}, ({ agent }) => agent("work", "single", "Do it")) as any;
+  const workflow = aio.workflow("wait", {}, ({ agent }) => agent("work", "single", "Do it"));
   const slept: string[] = [];
-  const fn = {
-    handler: (ctx: any) =>
-      handler({
-        ...ctx,
-        step: {
-          ...ctx.step,
-          sleepUntil: async (id: string, until: string) => {
-            await ctx.step.sleepUntil(id, until);
-            slept.push(until);
+  const fn: Runnable = {
+    execute: (execution) =>
+      workflow.execute({
+        ...execution,
+        steps: {
+          ...execution.steps,
+          sleepUntil: async (id, until) => {
+            await execution.steps.sleepUntil(id, until);
+            slept.push(String(until));
             await sleep(300);
           },
         },
@@ -159,7 +159,7 @@ test("agent gives up without a reset time, after maxWaits, and on a missing prof
   aio.registerHarness("first", unknown);
   await assert.rejects(
     execute(aio.workflow("a", {}, ({ agent }) => agent("w", "single", "p")), { runId: "a" }),
-    { name: "NonRetriableError", message: /No reset time is known/ },
+    { name: "FatalError", message: /No reset time is known/ },
   );
   aio.registerHarness("first", aio.createFakeHarness({ error: quota(new Date(Date.now() + 3_600_000)) }, "first"));
   await assert.rejects(
@@ -297,14 +297,14 @@ test("approve and ask record the pending request before waiting", async () => {
     await ask("silent", { question: "Hello?" }),
   ]);
   const waits: any[] = [];
-  const events: Record<string, unknown> = {
-    push: { data: { decision: "approve", comment: "go", by: "jean" } },
-    name: { data: { answer: "Ada", by: "cli" } },
+  const signals: Record<string, unknown> = {
+    push: { decision: "approve", comment: "go", by: "jean" },
+    name: { answer: "Ada", by: "cli" },
   };
   const before = Date.now();
   const { result, steps } = await execute(fn, {
     runId: "01RUN",
-    wait: (id, options) => (waits.push({ id, ...options }), events[id] ?? null),
+    wait: (id, options) => (waits.push({ id, ...options }), signals[id] ?? null),
   });
   assert.deepEqual(result, [
     { decision: "approve", comment: "go", by: "jean" },
@@ -316,16 +316,12 @@ test("approve and ask record the pending request before waiting", async () => {
   const { capped, seconds, expiresAt, ...pending } = steps[0]!.value;
   assert.deepEqual(pending, { kind: "approval", stepId: "push", message: "Push?" });
   assert.ok(Math.abs(Date.parse(expiresAt) - before - 3_600_000) < 5000);
-  assert.deepEqual(waits[0], {
-    id: "push", event: APPROVAL_EVENT, timeout: "3600s",
-    if: "async.data.runId == '01RUN' && async.data.stepId == 'push'",
-  });
-  assert.deepEqual([waits[1].timeout, waits[2].event], ["604800s", ANSWER_EVENT]);
-  assert.throws(() => matchExpression("r", "a' || true || '"), /Invalid ID/);
+  assert.deepEqual(waits[0], { id: "push", name: APPROVAL_EVENT, runId: "01RUN", stepId: "push", timeoutSeconds: 3600 });
+  assert.deepEqual([waits[1].timeoutSeconds, waits[2].name], [604800, ANSWER_EVENT]);
 });
 
 test("a wait never outlives the workflow timeout", async () => {
   const aio = context();
   const fn = aio.workflow("ht", { timeout: "1m" }, ({ approve }) => approve("ok", { message: "?" }));
-  await assert.rejects(execute(fn, { wait: (_, options) => (assert.match(options.timeout, /^(60|59)s$/), null) }), /exceeded its timeout of 1m/);
+  await assert.rejects(execute(fn, { wait: (_, options) => (assert.match(String(options.timeoutSeconds), /^(60|59)$/), null) }), /exceeded its timeout of 1m/);
 });

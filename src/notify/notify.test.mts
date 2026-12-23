@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { loadNotifications, parseNotifications } from "./config.mts";
 import { deliver } from "./deliver.mts";
-import { createNotifier, noticeOf, notify, PENDING_EVENT } from "./index.mts";
+import { createNotifier, notify } from "./index.mts";
 import { buildPayload, MAX_REASON } from "./message.mts";
 
 const temporary = mkdtempSync(join(tmpdir(), "aio-notify-"));
@@ -52,22 +52,6 @@ test("loads the v2 configuration file, maps v2 events and rejects invalid ones",
     () => loadNotifications(configHome("bad", "notifications: { token: secret-x\n")),
     (error: Error) => /not valid YAML/.test(error.message) && !error.message.includes("secret-x"),
   );
-});
-
-test("maps engine events to aio workflow notices", () => {
-  assert.deepEqual(noticeOf({ name: "aio/run.my.app.ship", data: {} }), { event: "started", project: "my.app", workflow: "ship" });
-  const finished = (function_id: string, status: string, trigger = "aio/run.demo.flow") =>
-    noticeOf({ name: "inngest/function.finished", data: { function_id, run_id: "R", _inngest: { status }, event: { name: trigger }, error: { message: "boom" }, result: "a transcript" } });
-  assert.deepEqual(finished("aio-demo/flow", "Completed"), { event: "completed", project: "demo", workflow: "flow", runId: "R" });
-  assert.deepEqual(finished("aio-demo/flow", "Failed"), { event: "failed", project: "demo", workflow: "flow", runId: "R", reason: "boom" });
-  assert.equal(finished("aio-demo/flow", "Cancelled")!.event, "cancelled");
-  // Never about itself, nor about functions that are not workflows.
-  assert.equal(finished("aio-aio/notifications", "Completed"), undefined);
-  assert.equal(finished("aio-aio-idle", "Completed", "aio/idle"), undefined);
-  assert.equal(noticeOf({ name: "inngest/function.failed", data: {} }), undefined);
-  const pending = noticeOf({ name: PENDING_EVENT, data: { runId: "R", stepId: "ship", kind: "approval", message: "Ship?" } })!;
-  assert.equal(pending.event, "approval_required");
-  assert.deepEqual(pending.request, { kind: "approval", stepId: "ship" });
 });
 
 test("messages give the command to answer and bound the reason", () => {
@@ -126,24 +110,19 @@ test("a failing target is reported without secrets and does not affect the other
 test("notifying filters events, logs failures and never throws", async () => {
   const logs: string[] = [];
   const config = parseNotifications({ events: ["completed"], targets: [target] })!;
-  const finished = (status: string) => ({ name: "inngest/function.finished", data: { function_id: "aio-p/w", run_id: "R", _inngest: { status }, event: { name: "aio/run.p.w" } } });
-  await notify(config, finished("Failed"), "self", {}, (m) => logs.push(m));
+  await notify(config, { event: "failed", project: "p", workflow: "w", runId: "R" }, {}, (m) => logs.push(m));
   assert.deepEqual(logs, []);
-  await notify(config, finished("Completed"), "self", {}, (m) => logs.push(m));
+  await notify(config, { event: "completed", project: "p", workflow: "w", runId: "R" }, {}, (m) => logs.push(m));
   assert.deepEqual(logs, ["Notification hook (completed) failed: request rejected or network unavailable."]);
-  await notify(config, { name: PENDING_EVENT }, "self", {}, (m) => logs.push(m));
+  await notify(config, null as any, {}, (m) => logs.push(m));
   assert.equal(logs.at(-1), "Notification failed unexpectedly.");
 });
 
-test("registers only the triggers of selected events, without retries", () => {
-  const inngest = { createFunction: (options: any) => options } as any;
-  const create = (events: string) => createNotifier({ inngest, log: () => {}, env: configHome(events, `notifications:\n  events: [${events}]\n  targets: [{ name: a, type: ntfy, url: 'http://x' }]\n`) }) as any;
-  const all = create("started, paused, completed");
-  assert.equal(all.retries, 0);
-  assert.deepEqual(all.triggers.map((t: any) => t.event), ["aio/run.*", "aio/pending", "inngest/function.finished"]);
-  assert.deepEqual(create("started").triggers, [{ event: "aio/run.*" }]);
-  assert.equal(create("resumed"), undefined);
+test("a lifecycle handler exists only for configured targets and events", () => {
+  const handler = createNotifier({ log: () => {}, env: configHome("sel", "notifications:\n  events: [started, paused]\n  targets: [{ name: a, type: ntfy, url: 'http://x' }]\n") })!;
+  assert.deepEqual([...handler.events].sort(), ["approval_required", "failed", "started"]);
   const logs: string[] = [];
-  assert.equal(createNotifier({ inngest, log: (m) => logs.push(m), env: configHome("invalid", "notifications: { targets: 1 }\n") }), undefined);
+  assert.equal(createNotifier({ log: (m) => logs.push(m), env: configHome("invalid", "notifications: { targets: 1 }\n") }), undefined);
   assert.match(logs[0]!, /targets must be an array/);
+  assert.equal(createNotifier({ log: () => {}, env: configHome("empty", "notifications:\n  targets: []\n") }), undefined);
 });

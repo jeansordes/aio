@@ -10,7 +10,7 @@ import { processRef } from "../daemon/proc.mts";
 import { scheduleLogPruning } from "../daemon/retention.mts";
 import { retentionFromEnv } from "../daemon/settings.mts";
 import { stateFile, writeState } from "../daemon/state.mts";
-import { ensureKeys } from "../engine/keys.mts";
+import { ensureKeys } from "../adapters/inngest/services/keys.mts";
 import { withEventLog } from "../logs/index.mts";
 import { createFakeHarness } from "../harness/index.mts";
 import { registerProject } from "../projects/registry.mts";

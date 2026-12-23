@@ -1,12 +1,10 @@
-// Event names and payloads shared by workflow helpers and the CLI (specs 06.04.01, 06.05.00).
-
-/** Trigger of a workflow: `aio/run.<project>.<workflow id>`, data = workflow input. */
-export const runEvent = (project: string, workflowId: string) => `aio/run.${project}.${workflowId}`;
+// Signal names and payloads shared by workflow helpers, the CLI and notifications (specs 06.04.01,
+// 07.00.00). Engine-neutral: adapters deliver them as they see fit.
 
 /** Human decision on a pending approval (aio approve / aio reject). */
 export const APPROVAL_EVENT = "aio/approval";
 export type ApprovalEventData = {
-  /** Inngest run id of the waiting run. */
+  /** Run id of the waiting run. */
   runId: string;
   /** Step id of the approval inside the run (several approvals may exist in one run). */
   stepId: string;
@@ -42,9 +40,6 @@ export type PendingRequest = {
 /** A human request became pending (sent by approve/ask, consumed by notifications). */
 export const PENDING_EVENT = "aio/pending";
 export type PendingEventData = Pick<PendingRequest, "kind" | "stepId" | "message"> & {
-  /** Inngest run id of the waiting run. */
+  /** Run id of the waiting run. */
   runId: string;
 };
-
-/** Inngest function ID of the internal notifier: its runs are not workflow runs. */
-export const NOTIFY_FUNCTION_ID = "aio/notifications";

@@ -1,8 +1,7 @@
 // aio ls: projects, their workflows and the recent runs.
 import { basename } from "node:path";
-import { connectDaemon, isEnded, type Client, type Run } from "../client/api.mts";
+import { connectDaemon, isEnded, type EngineClient, type Run } from "../client/connect.mts";
 import { clean, formatDuration, formatTime, table } from "../client/format.mts";
-import { analyzeTrace } from "../client/view.mts";
 import { daemonRunning } from "../daemon/state.mts";
 import { listProjects } from "../projects/registry.mts";
 import { workflowFiles } from "../worker/load.mts";
@@ -13,9 +12,9 @@ export const LS_USAGE = `Usage: aio ls [--limit <1-100>]
 List the registered projects, their workflows and the recent runs (default 15).`;
 
 /** A running run with an unanswered request is shown as waiting. */
-async function displayStatus(client: Client, run: Run): Promise<string> {
+async function displayStatus(client: EngineClient, run: Run): Promise<string> {
   if (isEnded(run.status)) return run.status;
-  return analyzeTrace(run, await client.trace(run.id)).pending.length ? "waiting" : run.status;
+  return (await client.inspect(run.id)).pending.length ? "waiting" : run.status;
 }
 
 export async function lsCommand(args: string[], { dataDir, write }: CliContext): Promise<number> {

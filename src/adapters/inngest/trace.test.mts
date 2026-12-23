@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Run, Span } from "./api.mts";
-import { clean, formatDuration } from "./format.mts";
-import { analyzeTrace } from "./view.mts";
+import type { Run } from "../../core/engine.mts";
+import type { Span } from "./client.mts";
+import { clean, formatDuration } from "../../client/format.mts";
+import { analyzeTrace } from "./trace.mts";
 
 const run: Run = { id: "01MAG8RSKBQ2PXTQPXFXW5DX76", workflow: "demo/appr", status: "running" };
 const step = (name: string, extra: Partial<Span> = {}): Span => ({ name, stepOp: "RUN", stepId: name, status: "COMPLETED", ...extra });

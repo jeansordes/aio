@@ -1,6 +1,7 @@
-// workflow() and the per-run helpers (specs 06.01.00 to 06.01.02).
+// workflow() and the per-run helpers (specs 06.01.00 to 06.01.02, 07.00.01). Engine-neutral: runs
+// receive an Execution from the engine adapter.
 import { join, resolve } from "node:path";
-import { NonRetriableError, type Inngest } from "inngest";
+import { FatalError, type Execution, type RunnableWorkflow } from "../core/durable.mts";
 import { createFakeHarness, type Harness, type HarnessResult } from "../harness/index.mts";
 import { summarizeResult, withEventLog } from "../logs/index.mts";
 import { decideExhaustion, type ExhaustionDecision } from "../profiles/exhaustion.mts";
@@ -23,7 +24,6 @@ import {
   DEFAULT_MAX_INVOCATIONS,
   LimitError,
   parseDuration,
-  TIMEOUT_GRACE_SECONDS,
   timeoutError,
   type Invocation,
 } from "./limits.mts";
@@ -35,7 +35,6 @@ import type {
   AioContext,
   InputSchema,
   InvocationContext,
-  Workflow,
   WorkflowContext,
   WorkflowOptions,
 } from "./types.mts";
@@ -43,25 +42,11 @@ import { checkValidation, VALIDATION_SCHEMA, validationPrompt } from "./validate
 
 const ID = /^[A-Za-z0-9_-]+$/;
 
-export type WorkflowDefinition = {
-  /** Workflow ID as written in the file. */
-  id: string;
-  /** Inngest function ID, prefixed with the project. */
-  functionId: string;
-  /** Event that starts a run. */
-  event: string;
-  project: string;
-  description: string | undefined;
-  /** Throws on invalid input. For callers to check before sending the event. */
-  validate(input: unknown): unknown;
-};
+const created = new WeakSet<object>();
 
-const definitions = new WeakMap<object, WorkflowDefinition>();
-
-export const definitionOf = (workflow: unknown): WorkflowDefinition | undefined =>
-  typeof workflow === "object" && workflow !== null ? definitions.get(workflow) : undefined;
-
-export const eventName = (project: string, id: string) => `aio/run.${project}.${id}`;
+/** The workflow, if `value` was returned by aio.workflow(). */
+export const definitionOf = (value: unknown): RunnableWorkflow | undefined =>
+  typeof value === "object" && value !== null && created.has(value) ? (value as RunnableWorkflow) : undefined;
 
 export function validateInput<T>(schema: InputSchema<T> | undefined, input: unknown): T {
   if (!schema) return input as T;
@@ -69,12 +54,11 @@ export function validateInput<T>(schema: InputSchema<T> | undefined, input: unkn
     return typeof schema === "function" ? schema(input) : schema.parse(input);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new NonRetriableError(`Invalid workflow input: ${message}`, { cause: error });
+    throw new FatalError(`Invalid workflow input: ${message}`, { cause: error });
   }
 }
 
 export type AioContextOptions = {
-  inngest: Inngest.Any;
   project: string;
   root: string;
   /** Data directory, where interrupted step markers and agent event logs are kept. */
@@ -91,27 +75,25 @@ type AgentOutcome =
   | { exhausted: { decision: "sleep"; until: string } | { decision: "fail"; reason: string }; partial: boolean };
 
 export function createAioContext(settings: AioContextOptions): AioContext {
-  const { inngest, project, root, dataDir, env = process.env, profiles = createProfileSource(env) } = settings;
+  const { project, root, dataDir, env = process.env, profiles = createProfileSource(env) } = settings;
   const markers = join(dataDir, "attempts");
   const agents = createAgents({ env, profiles });
 
-  function workflow<T>(id: string, options: WorkflowOptions<T>, handler: (context: WorkflowContext<T>) => unknown): Workflow {
+  function workflow<T>(id: string, options: WorkflowOptions<T>, handler: (context: WorkflowContext<T>) => unknown): RunnableWorkflow {
     if (typeof id !== "string" || !ID.test(id)) {
       throw new Error(`Invalid workflow ID "${id}": use letters, digits, "-" and "_".`);
     }
     const max = options.maxInvocations ?? DEFAULT_MAX_INVOCATIONS;
     if (!Number.isInteger(max) || max < 0) throw new Error(`Workflow "${id}": maxInvocations must be a whole number.`);
     const timeoutMs = options.timeout === undefined ? undefined : parseDuration(options.timeout);
-    const functionId = `${project}/${id}`;
-    const event = eventName(project, id);
 
-    const run = async (context: any) => {
-      const input = validateInput(options.input, context.event.data);
-      const { step, runId, attempt } = context;
+    const execute = async (execution: Execution) => {
+      const input = validateInput(options.input, execution.input);
+      const { steps, runId, attempt } = execution;
       const counter = createCounter(max);
       let deadline: number | undefined;
       if (timeoutMs !== undefined) {
-        deadline = (await step.run("aio-run-start", () => Date.now())) + timeoutMs;
+        deadline = (await steps.run("aio-run-start", () => Date.now())) + timeoutMs;
         if (Date.now() > deadline!) throw timeoutError(options.timeout!);
       }
 
@@ -120,13 +102,13 @@ export function createAioContext(settings: AioContextOptions): AioContext {
         counter.reserve();
         let result: Invocation<any>;
         try {
-          result = await step.run(stepId, async () => {
-            // Inngest resets the attempt number after each successful step: it counts this step's retries.
-            const tries: number = (context.attempt as number) + 1;
-            counter.checkRetry(context.attempt);
+          result = await steps.run(stepId, async () => {
+            // The attempt number restarts after each successful step: it counts this step's retries.
+            const tries = execution.attempt + 1;
+            counter.checkRetry(execution.attempt);
             const signal = deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
             try {
-              return { value: await action({ attempt: context.attempt, signal }), tries };
+              return { value: await action({ attempt: execution.attempt, signal }), tries };
             } catch (error) {
               if (signal?.aborted) throw timeoutError(options.timeout!);
               throw error;
@@ -180,7 +162,7 @@ export function createAioContext(settings: AioContextOptions): AioContext {
       const agentStep: WorkflowContext["agentStep"] = (stepId, harness, agentOptions) =>
         invoke(stepId, (invocation) => session(stepId, harness, agentOptions, invocation));
 
-      // Inngest numbers repeated step IDs: log files need the same distinction.
+      // Engines number repeated step IDs: log files need the same distinction.
       const used = new Map<string, number>();
 
       const agent = async (
@@ -205,7 +187,7 @@ export function createAioContext(settings: AioContextOptions): AioContext {
             try {
               harness = agents.profileHarness(runId, name);
             } catch (error) {
-              if (error instanceof ProfileConfigError) throw new NonRetriableError(error.message, { cause: error });
+              if (error instanceof ProfileConfigError) throw new FatalError(error.message, { cause: error });
               throw error;
             }
             let attempts: ProfileAttempt[] = [];
@@ -255,19 +237,19 @@ export function createAioContext(settings: AioContextOptions): AioContext {
           });
           if ("done" in outcome) return outcome.done;
           const { exhausted } = outcome;
-          if (exhausted.decision === "fail") throw new NonRetriableError(exhausted.reason);
+          if (exhausted.decision === "fail") throw new FatalError(exhausted.reason);
           if (waits >= maxWaits) {
-            throw new NonRetriableError(`Profile ${name} is still exhausted after ${maxWaits} wait(s) for its limit to reset.`);
+            throw new FatalError(`Profile ${name} is still exhausted after ${maxWaits} wait(s) for its limit to reset.`);
           }
           partial ||= outcome.partial;
-          await step.sleepUntil(`${stepId}:wait-${waits + 1}`, exhausted.until);
+          await steps.sleepUntil(`${stepId}:wait-${waits + 1}`, exhausted.until);
         }
       };
 
       const validate: WorkflowContext["validate"] = async (stepId, validation) => {
         const { criteria } = validation;
         if (!Array.isArray(criteria) || !criteria.length || criteria.some((c) => typeof c !== "string" || !c.trim())) {
-          throw new NonRetriableError(`validate("${stepId}"): criteria must be a non-empty list of texts.`);
+          throw new FatalError(`validate("${stepId}"): criteria must be a non-empty list of texts.`);
         }
         const { output, ...summary } = await agent(
           stepId,
@@ -296,7 +278,7 @@ export function createAioContext(settings: AioContextOptions): AioContext {
         );
 
       const human = (stepId: string, kind: "approval" | "question", message: string, timeout: string | undefined) =>
-        waitForHuman({ step, runId, stepId, kind, message, timeout, deadline, workflowTimeout: options.timeout });
+        waitForHuman({ steps, runId, stepId, kind, message, timeout, deadline, workflowTimeout: options.timeout });
 
       const approve: WorkflowContext["approve"] = async (stepId, request) => {
         const data = await human(stepId, "approval", request.message, request.timeout);
@@ -314,13 +296,28 @@ export function createAioContext(settings: AioContextOptions): AioContext {
         return data ? { timedOut: false, answer: String(data.answer), by: String(data.by) } : { timedOut: true };
       };
 
+      const run: WorkflowContext["run"] = (stepId, action) => steps.run(stepId, action);
+      const sleepUntil: WorkflowContext["sleepUntil"] = (stepId, until) => steps.sleepUntil(stepId, until);
+      const sleep: WorkflowContext["sleep"] = async (stepId, duration) => {
+        let ms: number;
+        try {
+          ms = parseDuration(duration);
+        } catch (error) {
+          throw new FatalError(`sleep("${stepId}"): ${(error as Error).message}`);
+        }
+        // The wake-up time is stored, so a replay does not push it back.
+        const until = await steps.run(`${stepId}:until`, () => new Date(Date.now() + ms).toISOString());
+        await steps.sleepUntil(stepId, until);
+      };
+
       return handler({
         input,
-        step,
-        event: context.event,
         runId,
         attempt,
-        logger: context.logger,
+        logger: execution.logger,
+        run,
+        sleep,
+        sleepUntil,
         invoke,
         agentStep,
         agent,
@@ -331,27 +328,17 @@ export function createAioContext(settings: AioContextOptions): AioContext {
       });
     };
 
-    const fn = inngest.createFunction(
-      {
-        id: functionId,
-        name: functionId,
-        ...(options.description && { description: options.description }),
-        ...(timeoutMs !== undefined && {
-          timeouts: { finish: `${Math.ceil(timeoutMs / 1000) + TIMEOUT_GRACE_SECONDS}s` as `${number}s` },
-        }),
-        triggers: [{ event }],
-      },
-      run,
-    );
-    definitions.set(fn, {
+    const definition: RunnableWorkflow = {
       id,
-      functionId,
-      event,
+      key: `${project}/${id}`,
       project,
       description: options.description,
+      timeoutMs,
       validate: (input) => validateInput(options.input, input),
-    });
-    return fn;
+      execute,
+    };
+    created.add(definition);
+    return definition;
   }
 
   return {

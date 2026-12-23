@@ -1,6 +1,6 @@
 // aio logs: the agent event logs of a run (spec 06.05.01).
 import { setTimeout as sleep } from "node:timers/promises";
-import { connectDaemon, isEnded, RunNotFoundError } from "../client/api.mts";
+import { connectDaemon, isEnded, RunNotFoundError } from "../client/connect.mts";
 import { clean, recordLines } from "../client/format.mts";
 import { followRunLogs, listRunLogs, readStepLog, safeName, type LogRecord } from "../logs/index.mts";
 import { daemonRunning } from "../daemon/state.mts";

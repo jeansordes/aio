@@ -3,24 +3,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import type { Inngest } from "inngest";
+import { isFatal, type RunnableWorkflow } from "../core/durable.mts";
 import { createAioContext, definitionOf } from "./define.mts";
 import { INTERRUPTED_NOTICE, beginAttempt } from "./interrupted.mts";
 import { parseDuration } from "./limits.mts";
 
 // Test double of the engine: each execution replays the handler from the top with the memoized
-// results and runs at most one new step, as Inngest does without checkpointing.
-function fakeInngest(): Inngest.Any {
-  return { createFunction: (options: any, handler: any) => ({ options, handler }) } as unknown as Inngest.Any;
-}
-
-const contextFor = (dataDir: string) =>
-  createAioContext({ inngest: fakeInngest(), project: "demo", root: "/demo", dataDir });
+// results and runs at most one new step, as a durable engine without checkpointing does.
+const contextFor = (dataDir: string) => createAioContext({ project: "demo", root: "/demo", dataDir });
 
 class Interrupt {}
 
-async function execute(fn: unknown, data: unknown = {}, retries = 4) {
-  const { handler } = fn as { handler: (context: any) => Promise<unknown> };
+async function execute(fn: RunnableWorkflow, data: unknown = {}, retries = 4) {
   const memo = new Map<string, { value?: string; error?: Error }>();
   const executed: string[] = [];
   let attempt = 0;
@@ -39,7 +33,7 @@ async function execute(fn: unknown, data: unknown = {}, retries = 4) {
           memo.set(key, { value: JSON.stringify(await action()) });
           attempt = 0;
         } catch (error) {
-          const final = (error as Error).name === "NonRetriableError" || (error as Error).message.startsWith("aio run limit:");
+          const final = isFatal(error) || (error as Error).message.startsWith("aio run limit:");
           if (final || attempt >= retries) {
             memo.set(key, { error: new Error((error as Error).message) });
             attempt = 0;
@@ -49,7 +43,8 @@ async function execute(fn: unknown, data: unknown = {}, retries = 4) {
       },
     };
     try {
-      const result = await handler({ event: { name: "e", data }, step, runId: "run-1", attempt, logger: console });
+      const steps = { ...step, sleepUntil: async () => {}, waitForSignal: async () => null, emit: async () => {} } as any;
+      const result = await fn.execute({ input: data, steps, runId: "run-1", attempt, logger: console });
       return { result, executed };
     } catch (error) {
       if (!(error instanceof Interrupt)) throw Object.assign(error as Error, { executed });
@@ -62,13 +57,15 @@ after(() => rmSync(data, { recursive: true, force: true }));
 const aio = contextFor(data);
 const agent = { prompt: "Do it", model: "m", permissionMode: "edit" } as const;
 
-test("prefixes IDs with the project and derives the trigger event", () => {
-  const fn = aio.workflow("hello", { description: "Hi" }, () => 1) as any;
-  assert.equal(fn.options.id, "demo/hello");
-  assert.deepEqual(fn.options.triggers, [{ event: "aio/run.demo.hello" }]);
-  assert.equal(fn.options.description, "Hi");
-  assert.equal(fn.options.timeouts, undefined);
-  assert.equal(definitionOf(fn)?.event, "aio/run.demo.hello");
+test("prefixes IDs with the project", () => {
+  const fn = aio.workflow("hello", { description: "Hi" }, () => 1);
+  assert.equal(fn.key, "demo/hello");
+  assert.equal(fn.id, "hello");
+  assert.equal(fn.project, "demo");
+  assert.equal(fn.description, "Hi");
+  assert.equal(fn.timeoutMs, undefined);
+  assert.equal(definitionOf(fn), fn);
+  assert.equal(definitionOf({ ...fn }), undefined);
   assert.throws(() => aio.workflow("a b", {}, () => 1), /Invalid workflow ID/);
   assert.throws(() => aio.workflow("x", { timeout: "soon" }, () => 1), /Invalid duration/);
 });
@@ -81,7 +78,7 @@ test("validates the input before the handler and for callers", async () => {
   };
   const fn = aio.workflow("in", { input }, (context) => ((calls += 1), context.input.task));
   assert.equal((await execute(fn, { task: " x " })).result, "x");
-  await assert.rejects(execute(fn, {}), { name: "NonRetriableError", message: /Invalid workflow input: task is required/ });
+  await assert.rejects(execute(fn, {}), { name: "FatalError", message: /Invalid workflow input: task is required/ });
   assert.equal(calls, 1);
   assert.throws(() => definitionOf(fn)!.validate({}), /task is required/);
   const schema = aio.workflow("zod-like", { input: { parse: (v: any) => v.n as number } }, (context) => context.input);
@@ -91,13 +88,13 @@ test("validates the input before the handler and for callers", async () => {
 test("counts invocations across replays and fails at the maximum", async () => {
   const harness = aio.createFakeHarness({ text: "ok" });
   const loop = (times: number, max?: number) =>
-    aio.workflow("loop", { ...(max !== undefined && { maxInvocations: max }) }, async ({ agentStep, invoke, step }) => {
-      await step.run("free", () => 0);
+    aio.workflow("loop", { ...(max !== undefined && { maxInvocations: max }) }, async ({ agentStep, invoke, run }) => {
+      await run("free", () => 0);
       for (let i = 0; i < times; i++) await agentStep("agent", harness, agent);
       return invoke("script", () => "done");
     });
   assert.equal((await execute(loop(2, 3))).result, "done");
-  await assert.rejects(execute(loop(3, 3)), { name: "NonRetriableError", message: /maximum of 3 agent or script invocations/ });
+  await assert.rejects(execute(loop(3, 3)), { name: "FatalError", message: /maximum of 3 agent or script invocations/ });
   harness.runs.length = 0;
   await assert.rejects(execute(loop(100)), /maximum of 100/);
   assert.equal(harness.runs.length, 100);
@@ -117,9 +114,9 @@ test("retries count toward the maximum", async () => {
 
 test("stops a run past its timeout with an explicit reason", async () => {
   const hanging = aio.createFakeHarness({ hang: true });
-  const fn = aio.workflow("slow", { timeout: "1s" }, ({ agentStep }) => agentStep("agent", hanging, agent)) as any;
-  assert.equal(fn.options.timeouts.finish, "61s");
-  await assert.rejects(execute(fn), { name: "NonRetriableError", message: /exceeded its timeout of 1s/ });
+  const fn = aio.workflow("slow", { timeout: "1s" }, ({ agentStep }) => agentStep("agent", hanging, agent));
+  assert.equal(fn.timeoutMs, 1000);
+  await assert.rejects(execute(fn), { name: "FatalError", message: /exceeded its timeout of 1s/ });
   assert.equal(parseDuration("1d12h"), 129_600_000);
 });
 

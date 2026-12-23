@@ -328,16 +328,18 @@ throwing, or a Zod-like schema, checked before the run starts), `maxInvocations`
 (agent and script invocations per run, retries included; default 100) and `timeout`
 (such as `"2h"`). Each step ID must be stable: completed steps are not run again.
 Code outside steps runs again on every resume, so keep effects inside helpers or
-`step.run`. A plain error thrown by the handler is retried by the engine; give it
-`name: "NonRetriableError"` to fail the run at once.
+`run`. A plain error thrown by the handler is retried by the engine; give it
+`name: "FatalError"` to fail the run at once (`"NonRetriableError"` still works).
 
 ### Helpers
 
-The handler receives `input`, `runId`, `step` (Inngest step tools: `run`,
-`sleepUntil`, `waitForEvent`...), `event`, `logger` and:
+The handler receives `input`, `runId`, `attempt`, `logger` and the helpers below.
+None of them exposes the engine: workflows keep working if aio changes engine.
 
 | Helper | What it does |
 |---|---|
+| `run(id, action)` | Runs `action` once as a durable step and returns its stored (JSON) result on every replay. Not counted against `maxInvocations`. |
+| `sleep(id, duration)`, `sleepUntil(id, time)` | Suspends the run, without a process waiting, for a duration such as `"10m"` or until a time. |
 | `agent(id, profile, prompt, options?)` | An agent session of a profile (default `mid`). Options: `permissionMode` (`"edit"` or `"read-only"`), `outputSchema`, `cwd`, `maxWaits`. Returns `text`, `output` and a summary. |
 | `validate(id, { criteria, profile?, prompt?, context? })` | A separate read-only agent (default `low`) returns `satisfied`, `not_satisfied` or `indeterminate` with evidence for each criterion, plus `allSatisfied` and `indeterminate`. It cannot run commands: pass their results in `context`. |
 | `script(id, command, args?, options?)` | A command without a shell, from the project root, 10 minutes by default. A failure is a result (`ok`, `exitCode`, `stdout`, `stderr`), not an error. |

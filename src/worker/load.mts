@@ -3,16 +3,15 @@ import { readdirSync, statSync } from "node:fs";
 import { register } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Inngest } from "inngest";
+import type { RunnableWorkflow } from "../core/durable.mts";
 import type { Project } from "../projects/registry.mts";
 import { createProfileSource } from "../workflow/agents.mts";
 import { createAioContext, definitionOf } from "../workflow/define.mts";
-import type { Workflow } from "../workflow/types.mts";
 
-export type LoadedWorkflow = { id: string; project: string; file: string; event: string };
+export type LoadedWorkflow = { id: string; project: string; file: string };
 export type LoadError = { project: string; file: string; message: string };
 
-export type Loaded = { functions: Workflow[]; workflows: LoadedWorkflow[]; errors: LoadError[] };
+export type Loaded = { definitions: RunnableWorkflow[]; workflows: LoadedWorkflow[]; errors: LoadError[] };
 
 export const workflowDir = (root: string) => join(root, ".aio", "workflows");
 
@@ -64,31 +63,31 @@ const AS_MODULE = `export const load = (url, context, next) =>
 let registered = false;
 
 /** A file that fails is reported and skipped. */
-export async function loadWorkflows(projects: Project[], inngest: Inngest.Any, dataDir: string): Promise<Loaded> {
+export async function loadWorkflows(projects: Project[], dataDir: string): Promise<Loaded> {
   if (!registered) register(`data:text/javascript,${encodeURIComponent(AS_MODULE)}`);
   registered = true;
-  const loaded: Loaded = { functions: [], workflows: [], errors: [] };
-  const events = new Set<string>();
+  const loaded: Loaded = { definitions: [], workflows: [], errors: [] };
+  const keys = new Set<string>();
   const profiles = createProfileSource();
   for (const { name: project, root } of projects) {
-    const aio = createAioContext({ inngest, project, root, dataDir, profiles });
+    const aio = createAioContext({ project, root, dataDir, profiles });
     for (const file of workflowFiles(root)) {
       try {
         const module = (await import(pathToFileURL(file).href)) as { default?: unknown };
         if (typeof module.default !== "function") throw new Error("The default export must be a function (aio) => aio.workflow(...).");
         const created: unknown[] = [await module.default(aio)].flat();
-        const found = created.map((fn) => {
-          const definition = definitionOf(fn);
+        const found = created.map((value) => {
+          const definition = definitionOf(value);
           if (!definition) throw new Error("The default export must return aio.workflow(...) or an array of them.");
-          return { fn: fn as Workflow, definition };
+          return definition;
         });
-        const ids = found.map((f) => f.definition.event);
-        const duplicate = ids.find((event, i) => events.has(event) || ids.indexOf(event) !== i);
-        if (duplicate) throw new Error(`Workflow ID already defined for this project (event ${duplicate}).`);
-        for (const { fn, definition } of found) {
-          events.add(definition.event);
-          loaded.functions.push(fn);
-          loaded.workflows.push({ id: definition.functionId, project, file, event: definition.event });
+        const ids = found.map((d) => d.key);
+        const duplicate = ids.find((key, i) => keys.has(key) || ids.indexOf(key) !== i);
+        if (duplicate) throw new Error(`Workflow ID already defined for this project (${duplicate}).`);
+        for (const definition of found) {
+          keys.add(definition.key);
+          loaded.definitions.push(definition);
+          loaded.workflows.push({ id: definition.key, project, file });
         }
       } catch (error) {
         loaded.errors.push({ project, file, message: error instanceof Error ? error.message : String(error) });

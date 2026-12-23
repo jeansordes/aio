@@ -1,10 +1,8 @@
 // Run limits (spec 06.01.01). The handler re-runs from the top on every replay and each memoized
 // step result says how many tries it took, so the count is rebuilt from the durable results.
-import { NonRetriableError } from "inngest";
+import { FatalError } from "../core/durable.mts";
 
 export const DEFAULT_MAX_INVOCATIONS = 100;
-/** Inngest cancels a run this long after its timeout, if the explicit failure did not happen first. */
-export const TIMEOUT_GRACE_SECONDS = 60;
 
 const UNITS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
@@ -17,7 +15,7 @@ export function parseDuration(text: string): number {
   return total;
 }
 
-export class LimitError extends NonRetriableError {
+export class LimitError extends FatalError {
   constructor(message: string) {
     super(`aio run limit: ${message}`);
   }

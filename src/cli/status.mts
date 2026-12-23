@@ -1,8 +1,7 @@
 // aio status and aio cancel.
 import { setTimeout as sleep } from "node:timers/promises";
-import { connectDaemon, isEnded, RunNotFoundError, type Client } from "../client/api.mts";
+import { connectDaemon, isEnded, RunNotFoundError, type EngineClient, type RunView } from "../client/connect.mts";
 import { clean, formatDuration, formatTime, pendingLines, resultLines, statusOf, stepLines } from "../client/format.mts";
-import { loadRunView, type RunView } from "../client/view.mts";
 import { findProjectRoot, listProjects } from "../projects/registry.mts";
 import { parseArgs } from "./args.mts";
 import type { CliContext } from "./main.mts";
@@ -14,7 +13,7 @@ Without a run ID: the latest run of the current project, or of any project.`;
 export const CANCEL_USAGE = `Usage: aio cancel <run>
 Cancel a run: no further step starts. A step already executing is not interrupted.`;
 
-export async function latestRun(client: Client, { cwd, dataDir }: CliContext): Promise<string> {
+export async function latestRun(client: EngineClient, { cwd, dataDir }: CliContext): Promise<string> {
   const root = findProjectRoot(cwd);
   const project = listProjects(dataDir).find((p) => p.root === root)?.name;
   const run = (await client.listRuns(100)).find((r) => !project || r.workflow.startsWith(`${project}/`));
@@ -38,7 +37,7 @@ export async function statusCommand(args: string[], context: CliContext): Promis
   if (help) return context.write(STATUS_USAGE), 0;
   if (positionals.length > 1) throw new Error(STATUS_USAGE);
   const client = connectDaemon(context.dataDir);
-  const view = await loadRunView(client, positionals[0] ?? (await latestRun(client, context)));
+  const view = await client.inspect(positionals[0] ?? (await latestRun(client, context)));
   context.write(statusLines(view).join("\n"));
   return 0;
 }
