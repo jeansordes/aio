@@ -2,6 +2,7 @@
 // starts with an empty module cache. It reports over IPC and drains before exiting.
 import { Inngest } from "inngest";
 import { connect } from "inngest/connect";
+import { createNotifier, NOTIFY_FUNCTION_ID } from "../notify/index.mts";
 import { listProjects } from "../projects/registry.mts";
 import { dataDir } from "../paths.mts";
 import { loadWorkflows } from "./load.mts";
@@ -33,6 +34,10 @@ try {
   const inngest = new Inngest({ id: "aio", appVersion: `${Date.now()}-${generation}` });
   const { functions, workflows, errors } = await loadWorkflows(listProjects(data), inngest, data);
   for (const error of errors) console.error(`[worker] ${error.file}: ${error.message}`);
+  const notifier = workflows.some((w) => w.id === NOTIFY_FUNCTION_ID)
+    ? console.error(`[worker] notifications disabled: the workflow ${NOTIFY_FUNCTION_ID} uses their ID`)
+    : createNotifier({ inngest, log: (message) => console.error(`[worker] ${message}`) });
+  if (notifier) functions.push(notifier);
   // Connect needs at least one function to register the app.
   const placeholder = inngest.createFunction({ id: "aio-idle", triggers: [{ event: "aio/idle" }] }, () => null);
   if (!closing) {

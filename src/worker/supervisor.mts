@@ -1,7 +1,9 @@
 // Keeps one up-to-date worker connected. On a change, the new worker connects before the old one is
 // asked to drain, so runs in flight finish where they are and later steps go to the new code.
 import { spawn, type ChildProcess } from "node:child_process";
+import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { configFile } from "../notify/config.mts";
 import { listProjects } from "../projects/registry.mts";
 import { nodeFlags, sibling } from "../runtime.mts";
 import { workflowSignature, type LoadError, type LoadedWorkflow } from "./load.mts";
@@ -53,7 +55,11 @@ export function superviseWorker(options: SupervisorOptions) {
 
   const publish = (change: Partial<WorkerState>) => options.onState((state = { ...state, ...change }));
   const processes = () => options.onProcesses([...live].flatMap((child) => child.pid ?? []));
-  const signature = () => workflowSignature(listProjects(dataDir));
+  // The notifier is built from the global configuration when a worker starts.
+  const signature = () => {
+    const config = statSync(configFile(env), { throwIfNoEntry: false });
+    return `${workflowSignature(listProjects(dataDir))}\n${config?.mtimeMs}:${config?.size}`;
+  };
 
   function fail(message: string) {
     failures += 1;

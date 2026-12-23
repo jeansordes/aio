@@ -2,6 +2,7 @@
 // waits for the matching event. Nothing stays open while it waits.
 import { NonRetriableError } from "inngest";
 import { ANSWER_EVENT, APPROVAL_EVENT, PENDING_STEP_PREFIX, type PendingRequest } from "../events.mts";
+import { PENDING_EVENT, pendingNotifyStep, type PendingEventData } from "../notify/events.mts";
 import { parseDuration, timeoutError } from "./limits.mts";
 
 export const DEFAULT_HUMAN_TIMEOUT = "7d";
@@ -46,6 +47,16 @@ export async function waitForHuman(options: {
       };
     },
   );
+  // Always sent, whatever the configuration, so that replays see the same steps.
+  try {
+    await step.sendEvent(pendingNotifyStep(stepId), {
+      name: PENDING_EVENT,
+      data: { runId, stepId, kind, message: message.slice(0, 1000) } satisfies PendingEventData,
+    });
+  } catch (error) {
+    // A notification is never worth failing the run.
+    console.error(`[worker] could not announce the request ${stepId}: ${(error as Error).message}`);
+  }
   const event = await step.waitForEvent(stepId, {
     event: kind === "approval" ? APPROVAL_EVENT : ANSWER_EVENT,
     timeout: `${request.seconds}s`,
