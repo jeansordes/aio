@@ -1,8 +1,23 @@
 #!/usr/bin/env sh
+# daio: runs aio from this checkout, isolated from an installed (production) aio.
 set -e
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Resolve symlinks (e.g. ~/.local/bin/daio -> dev-bin/daio) to find the checkout.
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 export AIO_NO_UPDATE_CHECK=1
 export AIO_DEV=1
+# Separate state and ports so a dev daemon can run next to the production one.
+# Model profiles and notifications (~/.config/aio) stay shared.
+export AIO_DATA_DIR="${AIO_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aio-dev}"
+export AIO_PORT_INNGEST="${AIO_PORT_INNGEST:-8388}"
+export AIO_PORT_CONNECT_GATEWAY="${AIO_PORT_CONNECT_GATEWAY:-8389}"
+export AIO_PORT_CONNECT_GATEWAY_GRPC="${AIO_PORT_CONNECT_GATEWAY_GRPC:-50152}"
+export AIO_PORT_CONNECT_EXECUTOR_GRPC="${AIO_PORT_CONNECT_EXECUTOR_GRPC:-50153}"
+export AIO_PORT_REDIS="${AIO_PORT_REDIS:-6491}"
+# The service unit name is fixed (aio.service): installing would replace the production one.
+if [ "$1" = "daemon" ] && { [ "$2" = "install" ] || [ "$2" = "uninstall" ]; }; then
+  echo "daio: 'daemon $2' would touch the production aio service; use 'daio daemon start|stop|run'." >&2
+  exit 1
+fi
 # v3 commands run from dist/: rebuild when a source is newer than the last build.
 case "$1" in
   daemon|project|init|run|ls|status|logs|cancel|approve|reject|answer|watch|open)
