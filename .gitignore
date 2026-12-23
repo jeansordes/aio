@@ -4,3 +4,6 @@ node_modules/
 
 # Local workspace for running and testing the tool (not committed)
 sandbox/
+
+# v3 build output
+dist/

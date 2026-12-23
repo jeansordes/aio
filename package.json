@@ -8,7 +8,11 @@
     "url": "https://github.com/jeansordes/aio.git"
   },
   "scripts": {
-    "test": "node --test",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test && npm run test:v3",
+    "test:v3": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.mts\"",
+    "prepack": "npm run build",
     "changelog:write": "node ./scripts/write-changelog.js",
     "release:plan": "node ./scripts/release-plan.js"
   },
@@ -19,6 +23,7 @@
     "bin",
     "dev-bin",
     "lib",
+    "dist",
     "examples",
     "README.md",
     "CHANGELOG.md"
@@ -32,10 +37,23 @@
     "access": "public"
   },
   "devDependencies": {
-    "conventional-changelog": "6.0.0"
+    "@types/node": "^22.20.8",
+    "conventional-changelog": "6.0.0",
+    "typescript": "7.1.2"
   },
   "dependencies": {
+    "inngest": "4.28.1",
+    "inngest-cli": "1.59.0",
     "yaml": "^2.8.3"
   },
-  "packageManager": "pnpm@10.32.1+sha512.a706938f0e89ac1456b6563eab4edf1d1faf3368d1191fc5c59790e96dc918e4456ab2e67d613de1043d2e8c81f87303e6b40d4ffeca9df15ef1ad567348f2be"
+  "packageManager": "pnpm@10.32.1+sha512.a706938f0e89ac1456b6563eab4edf1d1faf3368d1191fc5c59790e96dc918e4456ab2e67d613de1043d2e8c81f87303e6b40d4ffeca9df15ef1ad567348f2be",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "inngest-cli",
+      "protobufjs"
+    ]
+  }
 }
