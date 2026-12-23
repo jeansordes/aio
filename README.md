@@ -248,6 +248,7 @@ not converted.
 
 - Node.js 22.6 or later.
 - `redis-server` installed (aio starts its own instance; Inngest comes with the package).
+- Recommended on Linux: `bwrap` (bubblewrap), so the engine is not reachable from the network.
 - At least one signed-in CLI: `claude` (Claude Code) and/or `codex`. aio uses their
   subscription sign-in and never reads their tokens. Cursor and custom v2 harnesses
   are not supported by v3.
@@ -291,6 +292,17 @@ and engine logs are in its `logs/` directory. Ports default to 8288 (UI and API)
 8289, 50052, 50053 and 6391 (Redis); override them with `AIO_PORT_INNGEST`,
 `AIO_PORT_CONNECT_GATEWAY`, `AIO_PORT_CONNECT_GATEWAY_GRPC`,
 `AIO_PORT_CONNECT_EXECUTOR_GRPC` and `AIO_PORT_REDIS`.
+
+#### Network exposure
+
+Inngest always listens on every interface for its gateway and gRPC ports. On Linux,
+when [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) can create an
+unprivileged network namespace, aio runs Redis and Inngest inside one: only the UI/API
+and the worker gateway are reachable, on `127.0.0.1` (or `AIO_HOST`), relayed through
+Unix sockets in a private directory. `AIO_ENGINE_ISOLATION` selects `auto` (default:
+isolate when possible), `required` (refuse to start otherwise) or `off`. Without
+isolation (macOS, no bwrap), `aio daemon status` says so and lists the exposed ports:
+block them with a firewall. Debian/Ubuntu: `sudo apt install bubblewrap`.
 
 ### Writing a workflow
 

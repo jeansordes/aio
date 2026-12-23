@@ -1,6 +1,7 @@
 // The Inngest engine adapter (spec 07.01.00): every engine port on a self-hosted Inngest server.
 import type { EngineAdapter, EngineServices, EngineStartOptions } from "../../core/engine.mts";
 import { engineClient } from "./client.mts";
+import { isolationMode, namespaceSupport, startIsolated } from "./isolation.mts";
 import { DEFAULT_PORTS, startEngine, type EnginePorts } from "./services/index.mts";
 import { connectWorker } from "./worker.mts";
 
@@ -43,7 +44,14 @@ export const inngestEngine: EngineAdapter = {
   name: "inngest",
   defaultPorts: { ...DEFAULT_PORTS },
   portVariables: PORT_VARIABLES,
-  start: (options) => startDirect(options, "isolation not available"),
+  async start(options) {
+    const mode = isolationMode(options.env ?? process.env);
+    if (mode === "off") return startDirect(options, "AIO_ENGINE_ISOLATION=off");
+    const support = namespaceSupport(options.env ?? process.env);
+    if (support.ok) return startIsolated(options, support.bwrap);
+    if (mode === "required") throw new Error(`AIO_ENGINE_ISOLATION=required, but ${support.reason}.`);
+    return startDirect(options, support.reason);
+  },
   client: engineClient,
   connectWorker,
 };

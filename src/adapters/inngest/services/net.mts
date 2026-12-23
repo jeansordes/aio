@@ -1,4 +1,5 @@
-import { connect, createServer } from "node:net";
+import { chmodSync, rmSync } from "node:fs";
+import { connect, createServer, type ListenOptions, type NetConnectOpts, type Server, type Socket } from "node:net";
 
 const command = (...args: string[]) =>
   `*${args.length}\r\n${args.map((arg) => `$${Buffer.byteLength(arg)}\r\n${arg}\r\n`).join("")}`;
@@ -30,5 +31,53 @@ export function portIsFree(port: number, host?: string): Promise<boolean> {
     const server = createServer();
     server.once("error", () => resolve(false));
     server.listen({ port, host }, () => server.close(() => resolve(true)));
+  });
+}
+
+export type Endpoint = { host: string; port: number } | { path: string };
+
+export type Relay = { server: Server; close(): Promise<void> };
+
+/**
+ * Forwards every connection accepted on `listen` to `target`, both ways, end of stream included. A Unix socket is created
+ * readable by its owner only, replacing a stale one.
+ */
+export function relay(listen: Endpoint, target: Endpoint): Promise<Relay> {
+  const open = new Set<Socket>();
+  // Half-open: a side that finished sending may still receive the reply.
+  const server = createServer({ allowHalfOpen: true }, (client) => {
+    const upstream = connect({ ...(target as NetConnectOpts), allowHalfOpen: true });
+    const destroy = () => {
+      client.destroy();
+      upstream.destroy();
+    };
+    for (const socket of [client, upstream]) {
+      open.add(socket);
+      socket.on("error", destroy);
+      socket.on("close", () => open.delete(socket));
+    }
+    // Once both directions are done, nothing more can pass.
+    let ended = 0;
+    const halfDone = () => ++ended === 2 && destroy();
+    client.on("end", halfDone);
+    upstream.on("end", halfDone);
+    client.pipe(upstream);
+    upstream.pipe(client);
+  });
+  if ("path" in listen) rmSync(listen.path, { force: true });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(listen as ListenOptions, () => {
+      server.off("error", reject);
+      if ("path" in listen) chmodSync(listen.path, 0o600);
+      resolve({
+        server,
+        close: () =>
+          new Promise<void>((done) => {
+            server.close(() => done());
+            for (const socket of open) socket.destroy();
+          }),
+      });
+    });
   });
 }

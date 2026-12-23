@@ -118,7 +118,7 @@ async function checkPorts(config: ResolvedConfig): Promise<void> {
   }
 }
 
-async function httpOk(url: string): Promise<boolean> {
+export async function httpOk(url: string): Promise<boolean> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
     await response.body?.cancel();
@@ -129,10 +129,21 @@ async function httpOk(url: string): Promise<boolean> {
 }
 
 /** Address a local client uses to reach a server bound to `host`. */
-function clientHost(host: string): string {
+export function clientHost(host: string): string {
   if (host === "0.0.0.0") return "127.0.0.1";
   if (host === "::") return "[::1]";
   return host.includes(":") ? `[${host}]` : host;
+}
+
+/** Environment for SDK clients and Connect workers reaching the engine at `host`. */
+export function clientEnvFor(host: string, ports: ResolvedConfig["ports"], keys: EngineKeys): Record<string, string> {
+  return {
+    INNGEST_DEV: "0",
+    INNGEST_BASE_URL: `http://${clientHost(host)}:${ports.inngest}`,
+    INNGEST_EVENT_KEY: keys.eventKey,
+    INNGEST_SIGNING_KEY: keys.signingKey,
+    INNGEST_CONNECT_GATEWAY_URL: `ws://${clientHost(host)}:${ports.connectGateway}/v0/connect`,
+  };
 }
 
 function serverEnv(config: ResolvedConfig, keys: EngineKeys): NodeJS.ProcessEnv {
@@ -181,13 +192,7 @@ export async function startEngine(options: EngineConfig = {}): Promise<Engine> {
       exited: new Promise((resolve) => {
         for (const service of services) void service.exit.then((exit) => stopping || resolve(exit));
       }),
-      clientEnv: () => ({
-        INNGEST_DEV: "0",
-        INNGEST_BASE_URL: base,
-        INNGEST_EVENT_KEY: keys.eventKey,
-        INNGEST_SIGNING_KEY: keys.signingKey,
-        INNGEST_CONNECT_GATEWAY_URL: `ws://${clientHost(config.host)}:${config.ports.connectGateway}/v0/connect`,
-      }),
+      clientEnv: () => clientEnvFor(config.host, config.ports, keys),
       stop,
     };
   } catch (error) {
