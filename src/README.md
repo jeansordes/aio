@@ -17,5 +17,7 @@ Layout:
 - `worker/` — loads workflow files and replaces the worker when they change.
 - `workflow/` — `aio.workflow()`, run limits and the interrupted step notice.
 - `cli/` — v3 commands, dispatched from `lib/cli.js` to `dist/`.
+- `client/` — client of the local engine API: runs, traces, pending requests, text formatting.
+- `notify/` — notifications of the v2 `config.yaml`, sent by an internal engine function.
 - `index.mts` — public types of workflow files.
 - `paths.mts` — XDG configuration and data directories.

@@ -3,7 +3,8 @@ import { startEngine, type Engine } from "../engine/index.mts";
 import { dataDir as defaultDataDir } from "../paths.mts";
 import { superviseWorker } from "../worker/supervisor.mts";
 import { processRef } from "./proc.mts";
-import { portsFromEnv, stopTimeoutFromEnv } from "./settings.mts";
+import { scheduleLogPruning } from "./retention.mts";
+import { hostFromEnv, portsFromEnv, retentionFromEnv, stopTimeoutFromEnv } from "./settings.mts";
 import { acquireState, releaseState, writeState } from "./state.mts";
 
 const log = (message: string) => console.log(`[daemon ${new Date().toISOString()}] ${message}`);
@@ -13,6 +14,8 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
   const dataDir = defaultDataDir(env);
   const stopTimeoutMs = stopTimeoutFromEnv(env);
   const ports = portsFromEnv(env);
+  const host = hostFromEnv(env);
+  const retentionDays = retentionFromEnv(env);
 
   // Installed first, so a stop requested during startup is honored.
   let requestStop!: (reason: string) => void;
@@ -29,10 +32,12 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
   let engine: Engine | undefined;
   let worker: ReturnType<typeof superviseWorker> | undefined;
   let code = 0;
+  let stopPruning: (() => void) | undefined;
   try {
     save();
     engine = await startEngine({
       dataDir,
+      host,
       ports,
       onSpawn: (service, pid) => {
         state[service] = processRef(pid);
@@ -41,8 +46,10 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
     });
     const clientEnv = engine.clientEnv();
     state.url = clientEnv.INNGEST_BASE_URL!;
+    if (host !== "127.0.0.1") state.host = host;
     state.status = "running";
     save();
+    stopPruning = scheduleLogPruning(dataDir, retentionDays, log);
     log(`engine ready, UI on ${state.url}`);
     worker = superviseWorker({
       dataDir,
@@ -63,6 +70,7 @@ export async function runDaemon(env: NodeJS.ProcessEnv = process.env): Promise<n
       log(`${outcome.service} exited with ${outcome.signal ?? `code ${outcome.code}`}, stopping`);
     }
   } finally {
+    stopPruning?.();
     state.status = "stopping";
     save();
     await worker?.stop(stopTimeoutMs);

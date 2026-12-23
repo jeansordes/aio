@@ -97,7 +97,7 @@ export function formatStatus(state: DaemonState | undefined, running: boolean): 
     `redis:      ${state.redis ? `pid ${state.redis.pid}` : "starting"}`,
     `inngest:    ${state.inngest ? `pid ${state.inngest.pid}` : "starting"}`,
     `worker:     ${worker ? `${worker.status}${worker.pid ? ` (pid ${worker.pid})` : ""}, ${worker.workflows.length} workflow(s)` : "starting"}`,
-    `UI:         ${state.url ?? "not ready"}`,
+    `UI:         ${state.url ?? "not ready"}${state.host ? ` (listening on ${state.host})` : ""}`,
   ];
   if (worker?.message) lines.push(`worker error: ${worker.message}`);
   for (const workflow of worker?.workflows ?? []) lines.push(`  ${workflow.id}  ${workflow.event}`);

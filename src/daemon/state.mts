@@ -11,6 +11,8 @@ export type DaemonState = {
   stopTimeoutMs: number;
   /** Inngest UI and API. */
   url?: string;
+  /** Listening address, when it is not the default loopback one. */
+  host?: string;
   redis?: ProcessRef;
   inngest?: ProcessRef;
   workers: ProcessRef[];

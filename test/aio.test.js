@@ -449,7 +449,7 @@ test("non-interactive bare aio prints the same man-style help as explicit help f
   assert.match(noArgs, /EXAMPLES/);
   assert.match(noArgs, /VERSION/);
   assert.match(noArgs, /Goals/);
-  assert.doesNotMatch(noArgs, /aio (init|setup|run|observe)/);
+  assert.doesNotMatch(noArgs, /aio (init|setup|observe)/);
   assert.match(noArgs, /aio update/);
 });
 
@@ -636,7 +636,8 @@ function createPackage(...segments) {
 test("retired commands fail clearly without modifying the project", async (t) => {
   const dir = createSandbox();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const command of ["init", "setup", "run", "observe"]) {
+  // "run" is back as a v3 command (spec 06.05.00).
+  for (const command of ["init", "setup", "observe"]) {
     await assert.rejects(routeCommand([command], { projectRoot: dir }), /Unknown command/);
   }
   assert.deepEqual(fs.readdirSync(dir), []);
