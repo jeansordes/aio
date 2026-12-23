@@ -12,4 +12,10 @@ Layout:
 
 - `engine/` — engine services supervised by the daemon (Redis, Inngest).
 - `harness/` — agent harness contract and implementations.
+- `daemon/` — daemon process, PID file, start/stop/status and user service.
+- `projects/` — registry of projects containing `.aio/`.
+- `worker/` — loads workflow files and replaces the worker when they change.
+- `workflow/` — `aio.workflow()`, run limits and the interrupted step notice.
+- `cli/` — v3 commands, dispatched from `lib/cli.js` to `dist/`.
+- `index.mts` — public types of workflow files.
 - `paths.mts` — XDG configuration and data directories.

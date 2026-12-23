@@ -19,6 +19,8 @@ export type EngineConfig = {
   inngestPath?: string;
   /** Time allowed for each service to become ready. */
   startTimeoutMs?: number;
+  /** Called as soon as each service process exists, before it is ready. */
+  onSpawn?: (service: "redis" | "inngest", pid: number) => void;
 };
 
 export type ResolvedConfig = EngineConfig & {

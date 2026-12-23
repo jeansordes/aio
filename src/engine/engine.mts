@@ -53,7 +53,9 @@ function launch(
   try {
     fchmodSync(log, 0o600);
     const logOffset = fstatSync(log).size;
-    const child = spawn(binary, args, { cwd: join(config.dataDir, name), env, stdio: ["pipe", log, log] });
+    // Own process group: a Ctrl-C in the terminal reaches the daemon only, which stops services in order.
+    const child = spawn(binary, args, { cwd: join(config.dataDir, name), env, stdio: ["pipe", log, log], detached: true });
+    if (child.pid !== undefined) config.onSpawn?.(name, child.pid);
     // A process that exits without reading is reported through its exit, not here.
     child.stdin!.on("error", () => {});
     child.stdin!.end(input);
