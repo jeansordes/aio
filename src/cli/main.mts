@@ -9,6 +9,7 @@ import { graphCommand } from "./graph.mts";
 import { initCommand } from "./init.mts";
 import { logsCommand } from "./logs.mts";
 import { lsCommand } from "./ls.mts";
+import { mcpCommand } from "./mcp.mts";
 import { projectCommand } from "./project.mts";
 import { replyCommand } from "./reply.mts";
 import { runCommand } from "./run.mts";
@@ -26,6 +27,9 @@ export type CliContext = {
   stdout?: Terminal;
   stdin?: Keyboard;
   openUrl?: (url: string, env: NodeJS.ProcessEnv) => void;
+  /** For tests: where `aio mcp` reads and writes its messages. */
+  mcpInput?: NodeJS.ReadableStream;
+  mcpOutput?: NodeJS.WritableStream;
   /** For tests: stops a foreground `aio web`. */
   stopWeb?: Promise<void>;
   waitMs?: number;
@@ -44,6 +48,7 @@ const COMMANDS: Record<string, (args: string[], context: CliContext) => number |
   cancel: cancelCommand,
   project: projectCommand,
   graph: graphCommand,
+  mcp: mcpCommand,
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);

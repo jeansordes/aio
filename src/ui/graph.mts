@@ -1,6 +1,7 @@
 // The graph as terminal lines (spec 06.08.01): one line per step, loop or condition, nested by depth.
 import { formatDuration, oneLine, table } from "./format.mts";
-import type { NodeState, RunGraph, RunNode } from "../graph/overlay.mts";
+import type { WorkflowGraph } from "../graph/model.mts";
+import { overlayRun, type NodeState, type RunGraph, type RunNode } from "../graph/overlay.mts";
 
 export const SYMBOLS: Record<NodeState, string> = {
   pending: "·",
@@ -98,3 +99,6 @@ export function focusLines(rows: GraphLine[], room: number): string[] {
     ...(end < text.length ? [`  … ${text.length - end} line(s) below`] : []),
   ];
 }
+
+/** The graph of a workflow before any run, without states. */
+export const staticGraphLines = (graph: WorkflowGraph): string[] => graphLines(overlayRun(graph, undefined), { run: false });

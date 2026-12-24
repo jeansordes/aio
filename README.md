@@ -47,7 +47,26 @@ Ctrl-C, and `w` in the terminal interface starts it in the background (it stops 
 30 minutes without an open page). Through Tailscale (`AIO_HOST` set to the tailnet
 address) it works on a phone.
 
-Both are adapters over one application core (`src/app/`): the daemon and the core run
+**`aio mcp`** lets an agent (Claude Code, Codex, Claude Desktop) see and drive aio from a
+conversation: list workflows and runs, start or cancel one, read its logs and graph, and
+follow it live (`aio_wait` returns as soon as the run changes). Register it once:
+
+```bash
+claude mcp add aio -- aio mcp                 # Claude Code
+```
+
+```toml
+# ~/.codex/config.toml (Codex)
+[mcp_servers.aio]
+command = "aio"
+args = ["mcp"]
+```
+
+Approvals and questions stay yours: the agent tells you what is asked and how to reply.
+`aio mcp --allow-reply` adds `aio_reply`, so that an agent may reply in your name when
+you ask it to.
+
+All three are adapters over one application core (`src/app/`): the daemon and the core run
 without any interface, and scripts use the same core through a few commands
 (`aio ls`, `status`, `logs`, `reply`, `cancel`).
 
@@ -244,6 +263,7 @@ name the run and the reply commands.
 |---|---|
 | `aio` | Terminal interface. |
 | `aio web [run]` | Web view. |
+| `aio mcp [--allow-reply]` | MCP server on stdio, for agents. |
 | `aio run <workflow> [json]` or `--input <file\|->` | Start a run and print its ID. `<project>/<id>` targets another project. |
 | `aio init [--example <name>] [--force]` | Create `.aio/` with an example. |
 | `aio daemon start\|stop\|status\|run\|install` | Manage the daemon. |
