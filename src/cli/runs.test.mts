@@ -133,7 +133,7 @@ test("an engine that does not answer is named", async () => {
 });
 
 test("every new command has its help", async () => {
-  for (const command of ["run", "web", "ls", "status", "logs", "reply", "cancel"]) {
+  for (const command of ["run", "web", "mcp", "graph", "ls", "status", "logs", "reply", "cancel"]) {
     const { code, output } = await aio([command, "--help"]);
     assert.equal(code, 0);
     assert.match(output, new RegExp(`^Usage: aio ${command}`));

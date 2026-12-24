@@ -35,9 +35,9 @@ const imports = (path: string): string[] =>
   [...readFileSync(path, "utf8").matchAll(/^(?:import|export)\s[^;]*?from\s+["'](\.[^"']+)["']/gm)].map((m) => m[1]!);
 
 test("the interfaces depend on the application core, never on what implements it", () => {
-  // The terminal UI and the web view see the core (app/), the engine's plain types and text helpers.
+  // The terminal UI, the web view and the MCP server see the core (app/), the engine's plain types and text helpers.
   const allowed = /^\.\.\/(app|ui)\/|^\.\.\/core\/engine\.mts$|^\.\//;
-  const offending = ["tui", "web"]
+  const offending = ["tui", "web", "mcp"]
     .flatMap((dir) => {
       try {
         return files(join(SRC, dir));
@@ -50,7 +50,7 @@ test("the interfaces depend on the application core, never on what implements it
 });
 
 test("the application core does not depend on adapters, daemon or interfaces", () => {
-  const forbidden = /^\.\.\/(adapters|daemon|client|cli|tui|web|worker|projects)\//;
+  const forbidden = /^\.\.\/(adapters|daemon|client|cli|tui|web|mcp|worker|projects)\//;
   const offending = files(join(SRC, "app")).flatMap((path) =>
     imports(path).filter((target) => forbidden.test(target)).map((target) => `${relative(SRC, path)} -> ${target}`),
   );
