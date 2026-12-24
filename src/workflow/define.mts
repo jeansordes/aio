@@ -2,6 +2,7 @@
 // receive an Execution from the engine adapter.
 import { join, resolve } from "node:path";
 import { FatalError, type Execution, type RunnableWorkflow } from "../core/durable.mts";
+import { snapshotRunGraph } from "../graph/store.mts";
 import { createFakeHarness, type Harness, type HarnessResult } from "../harness/index.mts";
 import { summarizeResult, withEventLog } from "../logs/index.mts";
 import { decideExhaustion, type ExhaustionDecision } from "../profiles/exhaustion.mts";
@@ -90,6 +91,8 @@ export function createAioContext(settings: AioContextOptions): AioContext {
     const execute = async (execution: Execution) => {
       const input = validateInput(options.input, execution.input);
       const { steps, runId, attempt } = execution;
+      // The run is shown with the graph of the code it started with (spec 06.08.01).
+      snapshotRunGraph(dataDir, project, id, runId);
       const counter = createCounter(max);
       let deadline: number | undefined;
       if (timeoutMs !== undefined) {

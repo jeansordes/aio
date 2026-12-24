@@ -94,7 +94,7 @@ test("a run notifies started, approval_required, completed and failed", { skip: 
   const pending = await until("approval_required", () => of("approval_required"));
   assert.equal(pending.project, "notified");
   assert.equal(pending.run, started.run);
-  assert.ok(pending.message.includes(`Ship it?\nApprove: aio approve ${started.run} ship`), pending.message);
+  assert.ok(pending.message.includes(`Ship it?\nApprove: aio reply ${started.run} approve --step ship`), pending.message);
   await sleep(3000); // let the run start waiting
   await send(APPROVAL_EVENT, { runId: started.run, stepId: "ship", decision: "approve", by: "it" });
   const completed = await until("completed", () => of("completed"));

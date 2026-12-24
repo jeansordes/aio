@@ -119,8 +119,7 @@ export function initCommand(args: string[], { cwd, env, dataDir, write }: CliCon
     ...(name !== "scripts" && !existsSync(profiles) ? [`Create ${profiles}, for instance:\n\n${PROFILES_EXAMPLE}\n`] : []),
     "aio daemon start",
     example.run,
-    "aio status",
-    "aio watch",
+    "aio",
   ];
   write(`\nNext steps:\n${steps.map((step) => `  ${step.replaceAll("\n", "\n  ")}`).join("\n")}`);
   return 0;

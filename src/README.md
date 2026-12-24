@@ -16,8 +16,14 @@ Layout:
 - `projects/` — registry of projects containing `.aio/`.
 - `worker/` — loads workflow files and replaces the worker when they change.
 - `workflow/` — `aio.workflow()`, run limits and the interrupted step notice.
-- `cli/` — v3 commands, dispatched from `lib/cli.js` to `dist/`.
-- `client/` — client of the local engine API: runs, traces, pending requests, text formatting.
+- `app/` — application core: every use case, behind driven ports (spec 08.00.00).
+- `aio.mts` — composition root of the core: wires its ports to the daemon, engine, registry and logs.
+- `tui/` — terminal UI opened by `aio`; like `web/`, imports only `app/`, `ui/` and engine types.
+- `web/` — web view served by `aio web` (spec 08.03), a process of its own over `app/`; `assets/` is the page.
+- `graph/` — workflow graphs read from the source, and runs laid over them (spec 06.08).
+- `cli/` — entry of the interfaces (dispatched from `lib/cli.js` to `dist/`) and scripting commands.
+- `ui/` — plain text helpers shared by the interfaces (runs, logs, graphs).
+- `client/` — client of the engine run by the daemon.
 - `notify/` — notifications of the v2 `config.yaml`, sent by an internal engine function.
 - `index.mts` — public types of workflow files.
 - `paths.mts` — XDG configuration and data directories.

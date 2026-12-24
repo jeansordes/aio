@@ -1,7 +1,7 @@
 // An agent prepares, a human approves, then the final command runs.
 //
 //   aio run approval '{"command":["git","status","--short"]}'
-//   aio approve <run>
+//   aio reply <run> approve   (or press a on the run in aio)
 import type { WorkflowModule } from "@jeansordes/aio";
 
 type Input = { command: string[] };

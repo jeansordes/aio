@@ -34,7 +34,7 @@ test("creates the Goal workflow and editor types, registers the project and prin
   assert.equal(realpathSync(link), realpathSync(repository));
   assert.equal(read(root, ".aio", ".gitignore"), "node_modules\n");
   assert.deepEqual(listProjects(dataDir), [{ name: "demo", root }]);
-  for (const text of ["aio daemon start", `aio run goal '{"objective"`, "aio status", "aio watch", "model-profiles.yaml"]) {
+  for (const text of ["aio daemon start", `aio run goal '{"objective"`, "model-profiles.yaml"]) {
     assert.ok(output.includes(text), text);
   }
 });

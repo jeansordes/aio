@@ -35,8 +35,8 @@ export function buildPayload({ event, project, workflow, runId, reason, request 
   const commands = !runId || !request
     ? []
     : request.kind === "approval"
-      ? [`Approve: aio approve ${runId} ${request.stepId}`, `Reject: aio reject ${runId} ${request.stepId}`]
-      : [`Answer: aio answer ${runId} ${request.stepId} "<text>"`];
+      ? [`Approve: aio reply ${runId} approve --step ${request.stepId}`, `Reject: aio reply ${runId} reject --step ${request.stepId}`]
+      : [`Answer: aio reply ${runId} answer "<text>" --step ${request.stepId}`];
   return {
     event,
     timestamp: new Date().toISOString(),

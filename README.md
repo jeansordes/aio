@@ -1,185 +1,60 @@
 # @jeansordes/aio
 
-A keyboard-driven terminal for agent workflows, independent validation and scripts.
+Run AI agent workflows in the background, and follow them from your terminal or your
+browser.
 
-## Start
-
-Install and authenticate a Cursor Agent CLI or Codex CLI, then run in your project:
+Workflows are TypeScript files in `.aio/workflows/`. A local daemon runs them; closing
+an interface never stops a run.
 
 ```bash
-npx @jeansordes/aio
-# or: bunx @jeansordes/aio
-# or: npm install -g @jeansordes/aio && aio
+npm install -g @jeansordes/aio
+cd your-project
+aio init && aio daemon start
+aio
 ```
 
-The menu puts **Workflow** and **Goal** first, followed by Resume (when available),
-Settings, Version, Help, Update and Quit. Use arrows and Enter, or Esc to return.
-A script-only workflow does not require an agent CLI or model profile.
+## Two interfaces, one core
 
-**Goal** asks for an objective and success criteria. Add, edit or delete criteria,
-then choose **Finish criteria**. At least one criterion is required. Text entry
-accepts literal `q`; quitting is a menu or execution command only. Goal builds an
-action → validation → end workflow, with a correction loop back to the action.
-The validator runs independently and must provide evidence for every criterion.
+**`aio`** opens the terminal interface:
 
-The first agent setup offers `low`, `mid` and `high` model profiles. Enter actual
-model identifiers accepted by your chosen CLI; aio does not infer identifiers from
-family names such as Luna/Sol/Astra or Haiku/Sonnet/Opus. Actions default to `mid`,
-routing to `low`. Settings supports profile creation, renaming, deletion, editing
-and reordering. Before **Launch**, inspect the node list and optionally change each
-agent node's profile for this session.
+```
+aio   ● daemon running   2 active · 1 waiting for you
 
-During execution:
+In progress
+▸ ⏸ blog/implement-issue         waiting for you (1)      4m12s
+  ● perso/goal                   running                 12m03s
 
-- Arrows inspect numbered nodes independently of the currently running node.
-- The animated marker identifies execution; `>[n]<` identifies inspection.
-- `f` returns inspection to the active node; PgUp/PgDn scroll its details and output.
-- `p` pauses after the current invocation. Pauses offer guidance and resume.
-- `q`, Ctrl+C or terminal closure stop the running process and its tools.
+Workflows
+  ▷ blog/implement-issue
+  ▷ perso/goal
 
-Execution runs only while aio is open. One session can execute per project.
-The view adapts to terminal size; full events and output remain in session logs.
+Recent
+  ✓ blog/goal                    completed                3m10s  12-22 18:02
 
-## Version 2 workflows
-
-Put YAML files in `.aio/workflows/`. The package includes
-[an implementation and validation workflow](examples/review.yaml) and
-[a script action and routing workflow](examples/scripts.yaml).
-
-```yaml
-version: 2
-name: implement-and-check
-initial: implement
-maxInvocations: 100
-nodes:
-  implement:
-    type: action
-    prompt: Implement TASK.md and address any prior validation findings.
-    modelProfile: mid
-    next: validate
-  validate:
-    type: route
-    prompt: Independently inspect the implementation and relevant test results.
-    modelProfile: low
-    criteria:
-      - The behavior described in TASK.md is implemented and relevant tests pass.
-    routes:
-      - to: implement
-        description: Corrections are needed.
-      - to: complete
-        description: Every criterion is satisfied with evidence.
-  complete:
-    type: end
+↑↓ move · ⏎ open · w web · q quit
 ```
 
-Each node may have a display `name`. Node order determines display numbers;
-references in YAML continue to use stable node IDs.
+Enter on a run shows its steps, the agent at work and its pending requests: `a`
+approves, `r` rejects, `t` answers, `c` cancels, PgUp/PgDn scroll the logs, Esc goes
+back. Enter on a workflow asks for its JSON input and starts it. `s` starts the daemon
+when it is stopped.
 
-An **action** has a `prompt`, `modelProfile` and `next`. It performs one invocation,
-then reports `done` with a summary, or `blocked` with a summary and user request.
-It does not assess its own success criteria. Prior routing findings are included
-in subsequent action prompts.
+**`aio web`** shows the same in a browser, live, with more room: each run over its
+workflow graph, a timeline of its steps, the agent output, and buttons to start a
+workflow, approve, reject, answer or cancel. It is a process of its own at
+<http://127.0.0.1:8290> (`AIO_PORT_WEB`): `aio web` keeps it in the foreground until
+Ctrl-C, and `w` in the terminal interface starts it in the background (it stops after
+30 minutes without an open page). Through Tailscale (`AIO_HOST` set to the tailnet
+address) it works on a phone.
 
-A **route** has a `prompt`, `modelProfile`, and authorized `routes` with `to` and
-`description`. It reports a destination and justification, or asks the user for
-help. Optional `criteria` require one `{status, evidence}` entry per criterion:
-`satisfied`, `not_satisfied`, or `indeterminate`. Only all-satisfied results may
-route directly to an end. Indeterminate results require a blocked report with a
-user request. The prompt prohibits editing project work; this is an instruction
-boundary, not a universal read-only OS sandbox.
-
-An **end** completes execution without launching a process.
-
-A **script** declares `command`, `args` and exactly one of `next` or `routes`.
-It runs from the project directory, with the environment inherited from aio and
-no implicit shell. Use `node`, `python3`, or another interpreter explicitly.
-
-```yaml
-type: script
-command: node
-args: [scripts/check.js]
-timeoutMs: 600000
-routes:
-  - to: implement
-    description: Corrections are required.
-  - to: complete
-    description: The checks pass.
-```
-
-For a fixed `next`, exit code 0 advances and stdout/stderr are logs. A routing script
-must exit 0 and print a single JSON object such as
-`{"to":"complete","summary":"All checks passed"}` to stdout; put diagnostic logs
-on stderr. Unexpected exits, invalid destinations, invalid/oversized JSON (64 KiB)
-and timeouts pause for the user. Scripts never trigger model fallback. The timeout
-defaults to ten minutes and is configurable with `timeoutMs`.
-
-Every launched agent or script counts against `maxInvocations` (default 100),
-including failed fallback attempts. At the limit aio pauses. Explicit resume
-starts a fresh execution window. Cycles must have an eventual path to an end.
-
-## Global CLI configuration and model profiles
-
-Harness definitions and notifications live in `$XDG_CONFIG_HOME/aio/config.yaml`,
-or `~/.config/aio/config.yaml` when the variable is unset or relative. Cursor and
-Codex are built in; their CLIs own authentication. Custom harnesses are supported:
-
-```yaml
-harnesses:
-  custom:
-    command: /absolute/path/to/your-cli
-    args: ["--print", "{{model_args}}", "{{prompt}}"]
-    modelArgs: ["--model", "{{model}}"]
-```
-
-Custom CLIs must run headlessly and write the requested report file. Use their
-actual arguments. For stdin prompts, set `promptInput: stdin` and add the CLI's
-required stdin flag to `args`. Templates are `{{prompt}}`, `{{project_root}}`,
-`{{model}}` and the standalone `{{model_args}}` expansion. Optional
-`successExitCodes` defaults to `[0]`. Relative executable paths resolve from the
-global configuration directory.
-
-`model-profiles.yaml` lives in that same global directory. Each name maps directly
-to an ordered list of explicit harness/model pairs. These identifiers are examples
-to replace with ones accepted by your CLIs:
-
-```yaml
-profiles:
-  low:
-    - harness: codex
-      model: your-lightweight-model-id
-  mid:
-    - harness: codex
-      model: your-primary-model-id
-    - harness: cursor
-      model: your-fallback-model-id
-  high:
-    - harness: codex
-      model: your-advanced-model-id
-```
-
-The first entry has priority. Missing executables are skipped. Recognized
-model-unavailable, exhausted-quota or rate-limit failures try the next entry;
-unknown errors or invalid agent reports pause. Failure classification uses process
-failure diagnostics, not model prose claiming a quota problem. A CLI that hides
-its failure reason may require manual intervention. No universal quota lookup or
-automatic model discovery is assumed.
-
-Unavailable pairs are excluded for the current execution window and reconsidered
-on explicit resume. A fallback stops the old process group, retains partial edits,
-and instructs the next agent to inspect the actual project before continuing.
-Selection and fallback events record profile, entry number, harness, requested
-model and reason. Requested models are never presented as confirmed actual models.
-When every entry is unavailable, aio pauses.
-
-Workflow nodes use `modelProfile` only. Settings renames do not rewrite project
-workflows; update their references separately. Session profile changes made before
-launch do not edit the source YAML.
+Both are adapters over one application core (`src/app/`): the daemon and the core run
+without any interface, and scripts use the same core through a few commands
+(`aio ls`, `status`, `logs`, `reply`, `cancel`).
 
 ## Notifications
 
-Configure optional notifications once in the same global config file; they
-apply to sessions in every project. The default events are `paused` and
-`completed`. You can also request `started` and `resumed`.
+Notification targets live in `$XDG_CONFIG_HOME/aio/config.yaml` (default
+`~/.config/aio/config.yaml`):
 
 ```yaml
 notifications:
@@ -203,46 +78,9 @@ notifications:
         Authorization: "Bearer ${AIO_WEBHOOK_TOKEN}"
 ```
 
-Remove destinations you do not use and provide the referenced environment
-variables when starting aio. ntfy expects a topic URL; Pushover needs an
-application token and a user key. The generic webhook receives JSON containing
-`event`, `timestamp`, `machine`, `project`, `workflow`, `node`,
-`title` and `message`. The message can include the pause reason or a short
-result; full prompts and transcripts are not sent.
-
-Delivery errors are displayed and recorded without stopping the workflow.
-Requests have bounded timeouts and are not retried automatically. Acceptance
-by the service does not establish that a notification reached your device.
-
-## Persistence and compatibility
-
-`.aio/sessions/current/session.json` contains the version 2 workflow, referenced
-profiles, concrete CLI definitions, position, guidance and result history.
-`events.jsonl` and `conversation.log` preserve full execution logs. Session data
-is ignored by Git. Resume uses its snapshot even if workflow or profile files change.
-
-Accepted results and transitions are saved atomically. Interrupted attempts may
-have changed files even though no result was accepted. Starting a new session
-archives the previous directory under `.aio/sessions/archive-*`; it does not delete
-its results or logs. A stale lock after a forced kill requires checking that the old
-aio and agent processes stopped before removing `.aio/sessions/lock`.
-
-This is a breaking format change. Legacy goal nodes, old sessions, `defaultHarness`,
-`defaultModel` and per-node concrete harness/model overrides are unsupported. Create
-new version 2 definitions and configure profiles; remove obsolete global defaults
-from `config.yaml`. Old sessions are reported in the menu and archived on the next
-launch. No automatic conversion or legacy execution engine is provided.
-
-Criterion evidence is reported by the independent routing agent. Aio validates its
-report structure and completion gate; it does not independently prove qualitative
-claims. For deterministic checks, use scripts.
-
-## Version 3 (preview)
-
-v3 describes workflows in TypeScript and runs them in the background on a local
-[Inngest](https://www.inngest.com/) server. It is a preview next to v2: the menu,
-YAML workflows and sessions described above keep working until 1.0. YAML files are
-not converted.
+They receive `started`, `completed`, `failed` and `approval_required` events (and
+`cancelled` if listed); `paused` means `approval_required` and `failed`. Delivery is
+bounded and never stops a run. Restart the daemon after editing the file.
 
 ### Requirements
 
@@ -250,17 +88,17 @@ not converted.
 - `redis-server` installed (aio starts its own instance; Inngest comes with the package).
 - Recommended on Linux: `bwrap` (bubblewrap), so the engine is not reachable from the network.
 - At least one signed-in CLI: `claude` (Claude Code) and/or `codex`. aio uses their
-  subscription sign-in and never reads their tokens. Cursor and custom v2 harnesses
-  are not supported by v3.
+  subscription sign-in and never reads their tokens. Cursor and custom harnesses
+  are not supported.
 
-### Quick start
+## Quick start
 
 ```bash
 cd your-project
 aio init                 # .aio/workflows/goal.ts and editor types
 aio daemon start
 aio run goal '{"objective":"Add a --json flag to the ls command","criteria":["ls --json prints valid JSON","Tests pass"],"testCommand":["npm","test"]}'
-aio status               # or: aio watch
+aio                      # follow it in the terminal interface
 ```
 
 Model profiles are required for agent steps (see [profiles](#profiles-and-fallback)).
@@ -273,7 +111,7 @@ resolve the types (ignored by `.aio/.gitignore`). If that installation moves, fo
 instance after a Node upgrade or an npx cache cleanup, run `aio init` again. After
 cloning a project on another machine, run it there too.
 
-### Daemon
+## Daemon
 
 ```bash
 aio daemon start | stop | status
@@ -293,7 +131,7 @@ and engine logs are in its `logs/` directory. Ports default to 8288 (UI and API)
 `AIO_PORT_CONNECT_GATEWAY`, `AIO_PORT_CONNECT_GATEWAY_GRPC`,
 `AIO_PORT_CONNECT_EXECUTOR_GRPC` and `AIO_PORT_REDIS`.
 
-#### Network exposure
+### Network exposure
 
 Inngest always listens on every interface for its gateway and gRPC ports. On Linux,
 when [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) can create an
@@ -304,7 +142,7 @@ isolate when possible), `required` (refuse to start otherwise) or `off`. Without
 isolation (macOS, no bwrap), `aio daemon status` says so and lists the exposed ports:
 block them with a firewall. Debian/Ubuntu: `sudo apt install bubblewrap`.
 
-### Writing a workflow
+## Writing a workflow
 
 A file in `.aio/workflows/` default-exports a function that receives the aio context
 and returns `aio.workflow(id, options, handler)`. Only `import type` from the package.
@@ -343,7 +181,7 @@ Code outside steps runs again on every resume, so keep effects inside helpers or
 `run`. A plain error thrown by the handler is retried by the engine; give it
 `name: "FatalError"` to fail the run at once (`"NonRetriableError"` still works).
 
-### Helpers
+## Helpers
 
 The handler receives `input`, `runId`, `attempt`, `logger` and the helpers below.
 None of them exposes the engine: workflows keep working if aio changes engine.
@@ -355,16 +193,16 @@ None of them exposes the engine: workflows keep working if aio changes engine.
 | `agent(id, profile, prompt, options?)` | An agent session of a profile (default `mid`). Options: `permissionMode` (`"edit"` or `"read-only"`), `outputSchema`, `cwd`, `maxWaits`. Returns `text`, `output` and a summary. |
 | `validate(id, { criteria, profile?, prompt?, context? })` | A separate read-only agent (default `low`) returns `satisfied`, `not_satisfied` or `indeterminate` with evidence for each criterion, plus `allSatisfied` and `indeterminate`. It cannot run commands: pass their results in `context`. |
 | `script(id, command, args?, options?)` | A command without a shell, from the project root, 10 minutes by default. A failure is a result (`ok`, `exitCode`, `stdout`, `stderr`), not an error. |
-| `approve(id, { message, timeout? })` | Waits for `aio approve` or `aio reject`. Returns `decision`: `approve`, `reject` or `timeout` (default 7 days). |
-| `ask(id, { question, timeout? })` | Waits for `aio answer`. Returns `answer`, or `timedOut`. |
+| `approve(id, { message, timeout? })` | Waits for `aio reply approve` or `reject`. Returns `decision`: `approve`, `reject` or `timeout` (default 7 days). |
+| `ask(id, { question, timeout? })` | Waits for `aio reply answer`. Returns `answer`, or `timedOut`. |
 | `agentStep(id, harness, options)`, `invoke(id, action)` | Lower level: a given harness (`aio.claude()`, `aio.codex()`), or any counted step. |
 
 An agent step that runs again after a failure or restart is told to inspect the
 project first, because the earlier attempt may have changed files.
 
-### Profiles and fallback
+## Profiles and fallback
 
-v3 reads the same `~/.config/aio/model-profiles.yaml` as v2 (there is no built-in
+aio reads `~/.config/aio/model-profiles.yaml` (there is no built-in
 profile). Helpers use `mid` for actions and `low` for validation by default:
 
 ```yaml
@@ -386,46 +224,68 @@ waiting; otherwise it stops with the reason. `aio.registerHarness(id, harness)` 
 a harness usable in the profiles of a project. The worker reads this file when it
 starts using profiles: restart the daemon after editing it.
 
-### Approvals
+## Approvals
 
-`aio status` lists pending approvals and questions.
+The terminal interface shows pending approvals and questions first; open the run and
+press `a`, `r` or `t`. From a script:
 
 ```bash
-aio approve <run> [step] [-m <comment>]
-aio reject <run> [step] [-m <comment>]
-aio answer <run> [step] "text"
+aio reply <run> approve [-m <comment>] [--step <step>]
+aio reply <run> reject [-m <comment>] [--step <step>]
+aio reply <run> answer "text" [--step <step>]
 ```
 
-The notification targets of the v2 [`config.yaml`](#notifications) also receive v3
-`started`, `completed`, `failed` and `approval_required` events (and `cancelled` if
-listed). `paused` means `approval_required` and `failed`. Messages name the run and
-the reply commands. Restart the daemon after editing the file.
+`--step` is needed only when several requests are pending. [Notifications](#notifications)
+name the run and the reply commands.
 
-### Commands
+## Commands
 
 | Command | Purpose |
 |---|---|
-| `aio init [--example <name>] [--force]` | Create `.aio/` with an example. |
+| `aio` | Terminal interface. |
+| `aio web [run]` | Web view. |
 | `aio run <workflow> [json]` or `--input <file\|->` | Start a run and print its ID. `<project>/<id>` targets another project. |
-| `aio ls [--limit <n>]` | Projects, workflows, recent runs. |
-| `aio status [run]` | Steps, pending requests, result. |
-| `aio watch [run]` | Follow live; `q` leaves the run running. |
-| `aio logs <run> [step] [-f]` | Agent logs. |
-| `aio cancel <run>` | Cancel; a step already executing is not interrupted. |
-| `aio open [run]` | Open the web UI. |
+| `aio init [--example <name>] [--force]` | Create `.aio/` with an example. |
+| `aio daemon start\|stop\|status\|run\|install` | Manage the daemon. |
+| `aio update` | Update a global install. |
 
-### Logs and UI
+For scripts:
+
+| Command | Purpose |
+|---|---|
+| `aio ls [--limit <n>]` | Projects, workflows, recent runs. |
+| `aio status [run]` | Steps over the workflow graph, pending requests, result. |
+| `aio logs <run> [step] [-f]` | Agent logs. |
+| `aio reply <run> approve\|reject\|answer ...` | Reply to a pending request. |
+| `aio cancel <run>` | Cancel; a step already executing is not interrupted. |
+| `aio graph [workflow]` | Steps, conditions and loops of a workflow, read from its source. |
+| `aio project ls\|rm <path\|name>` | Registered projects. |
+
+## Logs and UI
 
 Each agent session writes its events and full prompt to
 `<data directory>/runs/<runId>/<stepId>.<attempt>.jsonl`, readable by you only and
-kept 14 days (`AIO_LOG_RETENTION_DAYS`). The Inngest web UI at
-<http://127.0.0.1:8288> shows run timelines, step outputs and lets you replay or
-cancel runs.
+kept 14 days (`AIO_LOG_RETENTION_DAYS`).
 
-### Security
+Every workflow has a graph read from its source, without running it: steps (the
+`run`, `agent`, `script`, `validate`, `approve`, `ask`, `sleep`… calls), `if`/`switch`
+branches, loops and `Promise.all` groups. IDs such as `` `review-${n}` `` become
+`review-*`; functions of the same file are followed. `aio graph` prints it, and
+`aio status`, the terminal interface and the web view show each run over the graph it started with:
+iterations, the branch taken, what was skipped. A step ID without fixed text, or the
+context passed to a function of another file, is reported as a warning (also in
+`aio daemon status`).
 
-- The UI and API have **no authentication** and listen on 127.0.0.1. `AIO_HOST` can
-  set a tailnet address; never expose them publicly.
+The Inngest web UI at <http://127.0.0.1:8288>
+shows engine traces and step outputs and lets you replay or cancel runs.
+
+## Security
+
+- The UI, the web view and the API have **no authentication** and listen on 127.0.0.1.
+  `AIO_HOST` can set a tailnet address; never expose them publicly. The web view
+  takes actions only from its own page (JSON requests from the same origin) and answers
+  only IP addresses, localhost, the machine name, `*.ts.net`
+  names and those listed in `AIO_WEB_HOSTS`.
 - `inngest start` binds the connect gateway (8289) and two gRPC ports (50052, 50053)
   on **all interfaces**, with no option to change it. Block these ports with a
   firewall on machines reachable from untrusted networks.
@@ -437,10 +297,10 @@ cancel runs.
   rules, MCP servers, apps or plugins.
 - Redis is bound to 127.0.0.1 with a generated password.
 
-### Known limitations
+## Known limitations
 
-- Preview: no conversion of v2 YAML workflows or sessions, no interactive menu, no
-  Cursor or custom CLI harness from `config.yaml`.
+- v2 YAML workflows and sessions are gone (0.12); there is no conversion. Cursor and
+  custom CLI harnesses from `config.yaml` are not supported.
 - The gateway ports above cannot be restricted by aio.
 - Cancelling does not stop the step that is already executing.
 - Evidence from `validate` is the validator's report; use scripts for deterministic

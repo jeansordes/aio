@@ -1,26 +1,33 @@
-// v3 commands, dispatched from the v2 CLI (lib/cli.js).
+// Entry of the interfaces, dispatched from lib/cli.js (spec 08.02.00): `aio` alone opens the
+// terminal UI; the other commands are for scripts. Every interface goes through the core (app/).
+import { openAio, type Aio } from "../aio.mts";
 import { dataDir as defaultDataDir } from "../paths.mts";
 import { registerCwd } from "../projects/registry.mts";
+import { runTui, type Keyboard, type Terminal } from "../tui/app.mts";
 import { daemonCommand } from "./daemon.mts";
+import { graphCommand } from "./graph.mts";
 import { initCommand } from "./init.mts";
 import { logsCommand } from "./logs.mts";
 import { lsCommand } from "./ls.mts";
-import { openCommand } from "./open.mts";
 import { projectCommand } from "./project.mts";
-import { answerCommand, approveCommand, rejectCommand } from "./reply.mts";
+import { replyCommand } from "./reply.mts";
 import { runCommand } from "./run.mts";
 import { cancelCommand, statusCommand } from "./status.mts";
-import { watchCommand, type Keyboard, type Terminal } from "./watch.mts";
+import { openInBrowser, webCommand } from "./web.mts";
 
 export type CliContext = {
   cwd: string;
   env: NodeJS.ProcessEnv;
   dataDir: string;
   write: (line: string) => void;
-  /** For tests: terminal of `watch`, browser of `open`, and how long commands wait and poll. */
+  /** The application core, created on first use. */
+  aio: () => Aio;
+  /** For tests: terminal of the UI, browser of `web`, and how long commands wait and poll. */
   stdout?: Terminal;
   stdin?: Keyboard;
   openUrl?: (url: string, env: NodeJS.ProcessEnv) => void;
+  /** For tests: stops a foreground `aio web`. */
+  stopWeb?: Promise<void>;
   waitMs?: number;
   pollMs?: number;
 };
@@ -28,32 +35,45 @@ export type CliContext = {
 const COMMANDS: Record<string, (args: string[], context: CliContext) => number | Promise<number>> = {
   init: initCommand,
   daemon: daemonCommand,
-  project: projectCommand,
   run: runCommand,
+  web: webCommand,
   ls: lsCommand,
   status: statusCommand,
   logs: logsCommand,
-  watch: watchCommand,
+  reply: replyCommand,
   cancel: cancelCommand,
-  approve: approveCommand,
-  reject: rejectCommand,
-  answer: answerCommand,
-  open: openCommand,
+  project: projectCommand,
+  graph: graphCommand,
 };
+
+export const COMMAND_NAMES = Object.keys(COMMANDS);
 
 export async function runV3(argv: string[], options: Partial<CliContext> = {}): Promise<number> {
   const env = options.env ?? process.env;
+  const dataDir = options.dataDir ?? defaultDataDir(env);
+  let aio: Aio | undefined;
   const context: CliContext = {
+    aio: () => (aio ??= openAio(dataDir, env, options.waitMs === undefined ? undefined : { waitMs: options.waitMs })),
     ...options,
     env,
+    dataDir,
     cwd: options.cwd ?? process.cwd(),
-    dataDir: options.dataDir ?? defaultDataDir(env),
     write: options.write ?? console.log,
   };
   // Running aio inside a project registers it.
   registerCwd(context.cwd, context.dataDir);
   const [command, ...args] = argv;
-  const run = command !== undefined && Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
+  if (command === undefined) {
+    const open = context.openUrl ?? openInBrowser;
+    return runTui(context.aio(), {
+      stdout: context.stdout ?? process.stdout,
+      stdin: context.stdin ?? process.stdin,
+      cwd: context.cwd,
+      ...(context.pollMs !== undefined && { pollMs: context.pollMs }),
+      openUrl: (url) => open(url, env),
+    });
+  }
+  const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
   if (!run) throw new Error(`Unknown command: ${command}. Run aio --help.`);
   return run(args, context);
 }
