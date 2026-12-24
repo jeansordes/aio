@@ -18,7 +18,8 @@ import {
   recordAttempts,
   type ProfileSource,
 } from "./agents.mts";
-import { waitForHuman } from "./human.mts";
+import { remindSeconds, waitForHuman } from "./human.mts";
+import { loadNotifications } from "../notify/config.mts";
 import { beginAttempt, INTERRUPTED_NOTICE } from "./interrupted.mts";
 import {
   createCounter,
@@ -78,6 +79,14 @@ type AgentOutcome =
 export function createAioContext(settings: AioContextOptions): AioContext {
   const { project, root, dataDir, env = process.env, profiles = createProfileSource(env) } = settings;
   const markers = join(dataDir, "attempts");
+  /** notifications.remind of config.yaml, read when a request is recorded: edits apply to new requests. */
+  const defaultRemind = (): string | undefined => {
+    try {
+      return loadNotifications(env)?.remind;
+    } catch {
+      return undefined;
+    }
+  };
   const agents = createAgents({ env, profiles });
 
   function workflow<T>(id: string, options: WorkflowOptions<T>, handler: (context: WorkflowContext<T>) => unknown): RunnableWorkflow {
@@ -280,11 +289,17 @@ export function createAioContext(settings: AioContextOptions): AioContext {
           runScript(command, args, { ...scriptOptions, root, baseEnv: childEnv(env), signal }),
         );
 
-      const human = (stepId: string, kind: "approval" | "question", message: string, timeout: string | undefined) =>
-        waitForHuman({ steps, runId, stepId, kind, message, timeout, deadline, workflowTimeout: options.timeout });
+      const human = (stepId: string, kind: "approval" | "question", message: string, request: { timeout?: string; remind?: string | false }) => {
+        try {
+          remindSeconds(request.remind);
+        } catch (error) {
+          throw new FatalError(`${kind === "approval" ? "approve" : "ask"}("${stepId}"): ${(error as Error).message}`);
+        }
+        return waitForHuman({ steps, runId, stepId, kind, message, timeout: request.timeout, remind: request.remind, defaultRemind, deadline, workflowTimeout: options.timeout });
+      };
 
       const approve: WorkflowContext["approve"] = async (stepId, request) => {
-        const data = await human(stepId, "approval", request.message, request.timeout);
+        const data = await human(stepId, "approval", request.message, request);
         if (!data) return { decision: "timeout" };
         return {
           // Anything but an explicit approval is a rejection.
@@ -295,7 +310,7 @@ export function createAioContext(settings: AioContextOptions): AioContext {
       };
 
       const ask: WorkflowContext["ask"] = async (stepId, request) => {
-        const data = await human(stepId, "question", request.question, request.timeout);
+        const data = await human(stepId, "question", request.question, request);
         return data ? { timedOut: false, answer: String(data.answer), by: String(data.by) } : { timedOut: true };
       };
 

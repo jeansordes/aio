@@ -3,6 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { configDir } from "../paths.mts";
+import { parseDuration } from "../workflow/limits.mts";
+
+const validRemind = (value: string): boolean => {
+  try {
+    return parseDuration(value) >= 5 * 60_000;
+  } catch {
+    return false;
+  }
+};
 
 import type { RunNoticeEvent } from "../core/engine.mts";
 
@@ -25,6 +34,8 @@ export type NotificationConfig = {
   events: Set<NotificationEvent>;
   timeoutMs: number;
   targets: Target[];
+  /** Interval of reminders of unanswered approvals and questions ("4h"); none when absent. */
+  remind?: string;
   /** Address of the aio web view as seen from where notifications are read (a tailnet name); may hold ${ENV}. */
   webUrl?: string;
 };
@@ -60,8 +71,9 @@ export function parseNotifications(config: unknown): NotificationConfig | undefi
     requireValue(mapping(value), "expected a mapping.");
     requireValue(Object.keys(value).every((key) => allowed.includes(key)), "unknown configuration field.");
   };
-  fields(config, ["events", "timeoutMs", "targets", "webUrl"]);
-  const { events = DEFAULT_EVENTS, timeoutMs = 3000, targets, webUrl } = config;
+  fields(config, ["events", "timeoutMs", "targets", "webUrl", "remind"]);
+  const { events = DEFAULT_EVENTS, timeoutMs = 3000, targets, webUrl, remind } = config;
+  requireValue(remind === undefined || (text(remind) && validRemind(remind)), "remind must be a duration of at least 5m, such as 4h.");
   requireValue(webUrl === undefined || text(webUrl), "webUrl must be an address.");
   requireValue(Array.isArray(events) && events.every((event) => typeof event === "string" && Object.hasOwn(EVENT_NAMES, event)), "invalid events.");
   requireValue(Number.isInteger(timeoutMs) && (timeoutMs as number) >= 100 && (timeoutMs as number) <= 10000, "timeoutMs must be between 100 and 10000.");
@@ -83,6 +95,7 @@ export function parseNotifications(config: unknown): NotificationConfig | undefi
     timeoutMs: timeoutMs as number,
     targets: targets as Target[],
     ...(webUrl !== undefined && { webUrl: webUrl as string }),
+    ...(remind !== undefined && { remind: remind as string }),
   };
 }
 

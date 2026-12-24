@@ -27,9 +27,12 @@ export function noticeOf({ name, data }: IncomingEvent): RunNotice | undefined {
     return names && { event: "started", ...names };
   }
   if (name === PENDING_EVENT) {
-    const { runId, stepId, kind, message } = data as PendingEventData;
+    const { runId, stepId, kind, message, reminder } = data as PendingEventData;
     // The event names the run only: the workflow is looked up.
-    return { event: "approval_required", project: "?", workflow: "?", runId, reason: message, request: { kind, stepId } };
+    return {
+      event: "approval_required", project: "?", workflow: "?", runId, reason: message, request: { kind, stepId },
+      ...(typeof reminder === "number" && reminder > 0 && { reminder }),
+    };
   }
   // "finished" covers failures and cancellations too: the specific system events would duplicate it.
   if (name !== FINISHED) return;

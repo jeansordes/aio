@@ -18,6 +18,8 @@ export type Payload = {
   run: string;
   title: string;
   message: string;
+  /** Number of the reminder of an unanswered request, 0 the first time. */
+  reminder: number;
   /** The run in the aio web view, when notifications.webUrl is set. */
   url?: string;
 };
@@ -32,7 +34,7 @@ export function truncate(value: string, max: number): string {
 const oneLine = (value: string) => truncate(value.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ").trim(), MAX_REASON);
 
 /** `webUrl`: the web view address, already resolved. */
-export function buildPayload({ event, project, workflow, runId, reason, request }: Notice, machine = hostname(), webUrl?: string): Payload {
+export function buildPayload({ event, project, workflow, runId, reason, request, reminder = 0 }: Notice, machine = hostname(), webUrl?: string): Payload {
   const url = webUrl === undefined ? undefined : runId ? `${webUrl}/runs/${encodeURIComponent(runId)}` : webUrl;
   // An error may carry command or agent output after its first line.
   const short = request ? reason : reason?.trim().split("\n")[0];
@@ -49,9 +51,10 @@ export function buildPayload({ event, project, workflow, runId, reason, request 
     workflow,
     node: request?.stepId ?? "",
     run: runId ?? "",
-    title: `aio: ${event}`,
+    reminder,
+    title: reminder ? `aio: reminder, ${event}` : `aio: ${event}`,
     message: [
-      `${project}/${workflow} — ${event}`,
+      `${project}/${workflow} — ${event}${reminder ? ` (reminder ${reminder}, still waiting)` : ""}`,
       `Machine: ${machine}${runId ? ` | Run: ${runId}` : ""}`,
       ...(short ? [oneLine(short)] : []),
       ...(url ? [`Open: ${url}`] : []),

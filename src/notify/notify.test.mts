@@ -164,3 +164,14 @@ test("with webUrl, notifications link to the run in the web view", async (t) => 
   assert.deepEqual(logs, ["Missing notification environment variable."]);
   assert.equal(at("/topic").headers.click, undefined);
 });
+
+test("reminders: configured interval, and a message that says it is one", () => {
+  assert.equal(parseNotifications({ targets: [], remind: "4h" })!.remind, "4h");
+  assert.throws(() => parseNotifications({ targets: [], remind: "1m" }), /remind must be a duration of at least 5m/);
+  assert.throws(() => parseNotifications({ targets: [], remind: "soon" }), /remind must be/);
+  const reminder = buildPayload({ event: "approval_required", project: "p", workflow: "w", runId: "R", reason: "Ship?", request: { kind: "approval", stepId: "ship" }, reminder: 2 }, "box");
+  assert.equal(reminder.title, "aio: reminder, approval_required");
+  assert.equal(reminder.reminder, 2);
+  assert.match(reminder.message, /^p\/w — approval_required \(reminder 2, still waiting\)\n/);
+  assert.equal(payload.reminder, 0);
+});

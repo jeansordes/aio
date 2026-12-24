@@ -9,6 +9,7 @@ import { ANSWER_EVENT, APPROVAL_EVENT } from "../events.mts";
 import { HarnessError } from "../harness/contract.mts";
 import { createProfileSource } from "./agents.mts";
 import { createAioContext } from "./define.mts";
+import { MAX_REMINDERS } from "./human.mts";
 import { INTERRUPTED_NOTICE } from "./interrupted.mts";
 import { runScript, SCRIPT_OUTPUT_LIMIT } from "./script.mts";
 import { checkValidation } from "./validate.mts";
@@ -22,6 +23,8 @@ type Runnable = Pick<RunnableWorkflow, "execute">;
 async function execute(fn: Runnable, { wait = () => null, runId = "run-1" }: { wait?: Waits; runId?: string } = {}) {
   const memo = new Map<string, { value?: string; error?: Error }>();
   const steps: { op: string; id: string; value?: any }[] = [];
+  /** Events emitted, once per step ID (replays emit again). */
+  const emitted = new Map<string, any>();
   let attempt = 0;
   for (;;) {
     const seen = new Map<string, number>();
@@ -49,13 +52,13 @@ async function execute(fn: Runnable, { wait = () => null, runId = "run-1" }: { w
       run: (id: string, action: () => unknown) => next("run", id, action),
       sleepUntil: (id: string, until: string) => next("sleep", id, () => until),
       waitForSignal: (id: string, options: any) => next("wait", id, () => wait(id, options)),
-      emit: async () => {},
+      emit: async (id: string, event: unknown) => void emitted.set(id, event),
     };
     try {
       const result: any = await fn.execute({ input: {}, steps: step as any, runId, attempt, logger: console });
-      return { result, steps };
+      return { result, steps, emitted };
     } catch (error) {
-      if (!(error instanceof Interrupt)) throw Object.assign(error as Error, { steps });
+      if (!(error instanceof Interrupt)) throw Object.assign(error as Error, { steps, emitted });
     }
   }
 }
@@ -324,4 +327,50 @@ test("a wait never outlives the workflow timeout", async () => {
   const aio = context();
   const fn = aio.workflow("ht", { timeout: "1m" }, ({ approve }) => approve("ok", { message: "?" }));
   await assert.rejects(execute(fn, { wait: (_, options) => (assert.match(String(options.timeoutSeconds), /^(60|59)$/), null) }), /exceeded its timeout of 1m/);
+});
+
+test("reminders: a wait per interval, a notification after each, until a reply or the timeout", async () => {
+  const aio = context();
+  const fn = aio.workflow("r", {}, async ({ approve, ask }) => [
+    await approve("ship", { message: "Ship?", timeout: "10h", remind: "4h" }),
+    await ask("name", { question: "Name?", timeout: "1h", remind: "4h" }),
+    await approve("quiet", { message: "Quiet?", timeout: "1h", remind: false }),
+  ]);
+  const waits: any[] = [];
+  const { result, steps, emitted } = await execute(fn, {
+    wait: (id, options) => (waits.push({ id, seconds: options.timeoutSeconds, stepId: options.stepId }), id === "ship:remind-2" ? { decision: "approve", by: "ada" } : null),
+  });
+  assert.deepEqual(result, [{ decision: "approve", by: "ada" }, { timedOut: true }, { decision: "timeout" }]);
+  // 10h every 4h: waits of 4h, 4h and the 2h left; a reply in the third ends it.
+  assert.deepEqual(waits.slice(0, 3), [
+    { id: "ship", seconds: 14400, stepId: "ship" },
+    { id: "ship:remind-1", seconds: 14400, stepId: "ship" },
+    { id: "ship:remind-2", seconds: 7200, stepId: "ship" },
+  ]);
+  assert.deepEqual(steps[0]!.value.reminders, 2);
+  assert.deepEqual([...emitted.keys()].filter((id) => id.includes("ship")), ["aio-pending:notify/ship", "aio-pending:notify/ship:remind-1", "aio-pending:notify/ship:remind-2"]);
+  assert.equal(emitted.get("aio-pending:notify/ship:remind-2").data.reminder, 2);
+  assert.equal("reminder" in emitted.get("aio-pending:notify/ship").data, false);
+  // Shorter than the interval, or turned off: one wait.
+  assert.deepEqual(waits.slice(3).map((w) => [w.id, w.seconds]), [["name", 3600], ["quiet", 3600]]);
+  assert.equal("reminders" in steps.find((s) => s.id === "aio-pending:quiet")!.value, false);
+});
+
+test("reminders are capped, default to notifications.remind, and reject a bad interval", async () => {
+  const many = context().workflow("m", {}, ({ approve }) => approve("long", { message: "?", timeout: "30d", remind: "5m" }));
+  const ids: string[] = [];
+  await execute(many, { wait: (id) => (ids.push(id), null) });
+  assert.equal(ids.length, MAX_REMINDERS + 1);
+
+  const home = join(temporary, "remind-config");
+  mkdirSync(join(home, "aio"), { recursive: true });
+  writeFileSync(join(home, "aio", "config.yaml"), "notifications:\n  remind: 2h\n  targets: []\n");
+  const configured = createAioContext({ project: "demo", root, dataDir, env: { ...env, XDG_CONFIG_HOME: home }, profiles: createProfileSource(env, () => {}) });
+  const fn = configured.workflow("d", {}, ({ ask }) => ask("q", { question: "?", timeout: "3h" }));
+  const seconds: number[] = [];
+  await execute(fn, { wait: (_, options) => (seconds.push(options.timeoutSeconds), null) });
+  assert.deepEqual(seconds, [7200, 3600]);
+
+  const bad = context().workflow("b", {}, ({ approve }) => approve("x", { message: "?", remind: "1m" }));
+  await assert.rejects(execute(bad), (error: Error) => isFatal(error) && /approve\("x"\): remind must be at least 5m/.test(error.message));
 });
