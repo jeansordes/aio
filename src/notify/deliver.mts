@@ -16,10 +16,18 @@ function requestInit(target: ResolvedTarget, payload: Payload): RequestInit {
   if (target.type === "ntfy") {
     setType("text/plain; charset=utf-8");
     headers.Title = payload.title;
+    // Tapping the notification opens the run.
+    if (payload.url) headers.Click = payload.url;
     body = payload.message;
   } else if (target.type === "pushover") {
     setType("application/x-www-form-urlencoded");
-    body = new URLSearchParams({ token: target.token!, user: target.user!, title: payload.title, message: payload.message }).toString();
+    body = new URLSearchParams({
+      token: target.token!,
+      user: target.user!,
+      title: payload.title,
+      message: payload.message,
+      ...(payload.url && { url: payload.url, url_title: "Open in aio" }),
+    }).toString();
   } else {
     setType("application/json");
     body = JSON.stringify(

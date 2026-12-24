@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
-import { loadNotifications, parseNotifications } from "./config.mts";
+import { loadNotifications, parseNotifications, resolveWebUrl } from "./config.mts";
 import { deliver } from "./deliver.mts";
 import { createNotifier, notify } from "./index.mts";
 import { buildPayload, MAX_REASON } from "./message.mts";
@@ -125,4 +125,42 @@ test("a lifecycle handler exists only for configured targets and events", () => 
   assert.equal(createNotifier({ log: (m) => logs.push(m), env: configHome("invalid", "notifications: { targets: 1 }\n") }), undefined);
   assert.match(logs[0]!, /targets must be an array/);
   assert.equal(createNotifier({ log: () => {}, env: configHome("empty", "notifications:\n  targets: []\n") }), undefined);
+});
+
+test("with webUrl, notifications link to the run in the web view", async (t) => {
+  assert.equal(resolveWebUrl("http://${BOX}:8290/", { BOX: "box.tail1.ts.net" }), "http://box.tail1.ts.net:8290");
+  assert.throws(() => resolveWebUrl("http://user:pw@box:8290", {}), (error: Error) => /webUrl must be/.test(error.message) && !error.message.includes("pw"));
+  assert.throws(() => resolveWebUrl("file:///etc", {}), /webUrl must be/);
+  assert.throws(() => parseNotifications({ targets: [], webUrl: 3 }), /webUrl must be an address/);
+  assert.equal(parseNotifications({ targets: [], webUrl: "${WEB}" })!.webUrl, "${WEB}");
+
+  const linked = buildPayload({ event: "approval_required", project: "p", workflow: "w", runId: "R 1", reason: "Ship?", request: { kind: "approval", stepId: "ship" } }, "box", "http://box:8290");
+  assert.equal(linked.url, "http://box:8290/runs/R%201");
+  assert.match(linked.message, /Ship\?\nOpen: http:\/\/box:8290\/runs\/R%201\nApprove:/);
+  assert.equal(buildPayload({ event: "started", project: "p", workflow: "w" }, "box", "http://box:8290").url, "http://box:8290");
+  assert.equal("url" in payload, false);
+
+  const received: { path: string; headers: IncomingMessage["headers"]; body: string }[] = [];
+  const url = await server(t, async (req, res) => {
+    received.push({ path: req.url!, headers: req.headers, body: await body(req) });
+    res.end('{"status":1}');
+  });
+  const config = parseNotifications({ webUrl: "http://${BOX}:8290", targets: [
+    { name: "phone", type: "ntfy", url: `${url}/topic` },
+    { name: "push", type: "pushover", url: `${url}/pushover`, token: "t", user: "u" },
+    { name: "generic", type: "webhook", url: `${url}/json` },
+  ] })!;
+  const logs: string[] = [];
+  await notify(config, { event: "completed", project: "p", workflow: "w", runId: "R" }, { BOX: "box" }, (m) => logs.push(m));
+  assert.deepEqual(logs, []);
+  const at = (path: string) => received.find((r) => r.path === path)!;
+  assert.equal(at("/topic").headers.click, "http://box:8290/runs/R");
+  assert.equal(new URLSearchParams(at("/pushover").body).get("url"), "http://box:8290/runs/R");
+  assert.equal(JSON.parse(at("/json").body).url, "http://box:8290/runs/R");
+
+  // A webUrl that cannot be resolved is logged; the notification still goes, without the link.
+  received.length = 0;
+  await notify(config, { event: "completed", project: "p", workflow: "w", runId: "R" }, {}, (m) => logs.push(m));
+  assert.deepEqual(logs, ["Missing notification environment variable."]);
+  assert.equal(at("/topic").headers.click, undefined);
 });

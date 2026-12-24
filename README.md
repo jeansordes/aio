@@ -60,6 +60,7 @@ Notification targets live in `$XDG_CONFIG_HOME/aio/config.yaml` (default
 notifications:
   events: [paused, completed]
   timeoutMs: 3000
+  webUrl: http://my-box.tail1234.ts.net:8290   # optional: link to the run in aio web
   targets:
     - name: phone
       type: ntfy
@@ -81,6 +82,11 @@ notifications:
 They receive `started`, `completed`, `failed` and `approval_required` events (and
 `cancelled` if listed); `paused` means `approval_required` and `failed`. Delivery is
 bounded and never stops a run. Restart the daemon after editing the file.
+
+With `webUrl` (the web view's address as your phone sees it, `${ENV}` allowed), each
+notification links to its run: an `Open:` line, a `url` field for webhooks, and on ntfy
+and Pushover a tap opens the run, where you can approve or answer. `aio web` must be
+running there, with `AIO_HOST` set to the tailnet address.
 
 ### Requirements
 

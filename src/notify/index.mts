@@ -1,7 +1,7 @@
 // Notifications (spec 06.07.01): run lifecycle notices in, deliveries out. Engine-neutral: the
 // engine adapter turns its own events into notices.
 import type { LifecycleHandler, RunNotice } from "../core/engine.mts";
-import { loadNotifications, type NotificationConfig } from "./config.mts";
+import { loadNotifications, resolveWebUrl, type NotificationConfig } from "./config.mts";
 import { deliver } from "./deliver.mts";
 import { buildPayload } from "./message.mts";
 
@@ -19,7 +19,16 @@ export async function notify(
 ): Promise<void> {
   try {
     if (!config.events.has(notice.event)) return;
-    for (const result of await deliver(config, buildPayload(notice), env)) {
+    let webUrl: string | undefined;
+    if (config.webUrl !== undefined) {
+      try {
+        webUrl = resolveWebUrl(config.webUrl, env);
+      } catch (error) {
+        // Sent without the link rather than not at all.
+        log((error as Error).message);
+      }
+    }
+    for (const result of await deliver(config, buildPayload(notice, undefined, webUrl), env)) {
       if (result.status === "failed") log(`Notification ${result.target} (${notice.event}) failed: ${result.detail}.`);
     }
   } catch {
