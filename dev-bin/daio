@@ -21,7 +21,7 @@ if [ "$1" = "daemon" ] && { [ "$2" = "install" ] || [ "$2" = "uninstall" ]; }; t
 fi
 # v3 commands run from dist/: rebuild when a source is newer than the last build.
 case "$1" in
-  ""|daemon|project|init|run|web|ls|status|logs|reply|cancel|graph)
+  ""|daemon|project|init|run|web|ls|status|logs|reply|cancel|graph|mcp)
     if [ ! -f "$ROOT/dist/cli/main.mjs" ] || [ -n "$(find "$ROOT/src" \( -name '*.mts' -o -path '*/web/assets/*' \) -newer "$ROOT/dist/cli/main.mjs" | head -n 1)" ]; then
       (cd "$ROOT" && npm run --silent build >&2)
       touch "$ROOT/dist/cli/main.mjs"

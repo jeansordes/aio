@@ -4,7 +4,7 @@ import { isEnded, RunNotFoundError, type Pending, type Run, type RunView } from 
 import { ANSWER_EVENT, APPROVAL_EVENT, type AnswerEventData, type ApprovalEventData } from "../events.mts";
 import type { WorkflowGraph } from "../graph/model.mts";
 import { overlayRun, type RunGraph } from "../graph/overlay.mts";
-import type { LogRecord } from "../logs/layout.mts";
+import { safeName, type LogRecord } from "../logs/layout.mts";
 import type { AioPorts, DaemonStatus, FollowedRecord, Project } from "./ports.mts";
 
 export type { RunGraph } from "../graph/overlay.mts";
@@ -259,7 +259,7 @@ export function createAio(ports: AioPorts, { waitMs = 10_000, pollMs = 200 }: { 
 
     /** Agent logs of a run, step by step (only `step` when given). */
     async logs(runId: string, step?: string): Promise<AgentTail[]> {
-      const refs = (await ports.logs.list(runId)).filter((log) => step === undefined || log.stepName === step);
+      const refs = (await ports.logs.list(runId)).filter((log) => step === undefined || log.stepName === step || log.stepName === safeName(step));
       const logs = await Promise.all(refs.map(async (ref) => ({ ...ref, records: await ports.logs.read(runId, ref.stepName, ref.attempt) })));
       if (!logs.length && ports.daemon().state === "running" && !(await ports.engine().getRun(runId))) throw new RunNotFoundError(runId);
       return logs;
