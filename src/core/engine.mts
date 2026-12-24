@@ -110,6 +110,8 @@ export type RunNotice = {
   runId?: string;
   reason?: string;
   request?: { kind: "approval" | "question"; stepId: string };
+  /** Number of the reminder of a request still unanswered; absent the first time. */
+  reminder?: number;
 };
 
 /** Receives run lifecycle notices; never makes a run fail. */

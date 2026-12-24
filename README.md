@@ -79,6 +79,8 @@ Notification targets live in `$XDG_CONFIG_HOME/aio/config.yaml` (default
 notifications:
   events: [paused, completed]
   timeoutMs: 3000
+  webUrl: http://my-box.tail1234.ts.net:8290   # optional: link to the run in aio web
+  remind: 4h                                    # optional: notify again while a request waits
   targets:
     - name: phone
       type: ntfy
@@ -100,6 +102,18 @@ notifications:
 They receive `started`, `completed`, `failed` and `approval_required` events (and
 `cancelled` if listed); `paused` means `approval_required` and `failed`. Delivery is
 bounded and never stops a run. Restart the daemon after editing the file.
+
+With `webUrl` (the web view's address as your phone sees it, `${ENV}` allowed), each
+notification links to its run: an `Open:` line, a `url` field for webhooks, and on ntfy
+and Pushover a tap opens the run, where you can approve or answer. `aio web` must be
+running there, with `AIO_HOST` set to the tailnet address.
+
+With `remind`, an approval or a question nobody answered is notified again every
+interval (at least `5m`, at most 20 times) until it is answered or times out; the
+message says it is a reminder and webhooks get a `reminder` number. A workflow can
+choose per request with `approve(id, { message, remind: "1h" })`, or `remind: false`.
+The interval is fixed when the request is made: editing the file applies to the next
+ones.
 
 ### Requirements
 
@@ -212,8 +226,8 @@ None of them exposes the engine: workflows keep working if aio changes engine.
 | `agent(id, profile, prompt, options?)` | An agent session of a profile (default `mid`). Options: `permissionMode` (`"edit"` or `"read-only"`), `outputSchema`, `cwd`, `maxWaits`. Returns `text`, `output` and a summary. |
 | `validate(id, { criteria, profile?, prompt?, context? })` | A separate read-only agent (default `low`) returns `satisfied`, `not_satisfied` or `indeterminate` with evidence for each criterion, plus `allSatisfied` and `indeterminate`. It cannot run commands: pass their results in `context`. |
 | `script(id, command, args?, options?)` | A command without a shell, from the project root, 10 minutes by default. A failure is a result (`ok`, `exitCode`, `stdout`, `stderr`), not an error. |
-| `approve(id, { message, timeout? })` | Waits for `aio reply approve` or `reject`. Returns `decision`: `approve`, `reject` or `timeout` (default 7 days). |
-| `ask(id, { question, timeout? })` | Waits for `aio reply answer`. Returns `answer`, or `timedOut`. |
+| `approve(id, { message, timeout?, remind? })` | Waits for `aio reply approve` or `reject`. Returns `decision`: `approve`, `reject` or `timeout` (default 7 days). `remind: "4h"` notifies again while nobody replied (default `notifications.remind`, `false` for none). |
+| `ask(id, { question, timeout?, remind? })` | Waits for `aio reply answer`. Returns `answer`, or `timedOut`. |
 | `agentStep(id, harness, options)`, `invoke(id, action)` | Lower level: a given harness (`aio.claude()`, `aio.codex()`), or any counted step. |
 
 An agent step that runs again after a failure or restart is told to inspect the
@@ -255,7 +269,8 @@ aio reply <run> answer "text" [--step <step>]
 ```
 
 `--step` is needed only when several requests are pending. [Notifications](#notifications)
-name the run and the reply commands.
+name the run and the reply commands, link to the run in `aio web` with `webUrl`, and
+come back with `remind` while nobody replied.
 
 ## Commands
 

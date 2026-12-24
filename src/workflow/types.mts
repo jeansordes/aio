@@ -115,10 +115,13 @@ export type WorkflowContext<T = unknown> = {
   validate(stepId: string, options: ValidateOptions): Promise<ValidationResult>;
   /** Runs a command without a shell. A failing command is a result, not an error. */
   script(stepId: string, command: string, args?: string[], options?: ScriptOptions): Promise<ScriptResult>;
-  /** Pauses the run until a human approves or rejects. Default timeout "7d". */
-  approve(stepId: string, request: { message: string; timeout?: string }): Promise<ApprovalResult>;
-  /** Pauses the run until a human answers. Default timeout "7d". */
-  ask(stepId: string, request: { question: string; timeout?: string }): Promise<AnswerResult>;
+  /**
+   * Pauses the run until a human approves or rejects. Default timeout "7d". `remind` ("4h", at
+   * least "5m") notifies again while nobody replied; default notifications.remind, `false` for none.
+   */
+  approve(stepId: string, request: { message: string; timeout?: string; remind?: string | false }): Promise<ApprovalResult>;
+  /** Pauses the run until a human answers. Default timeout "7d". `remind` as for approve. */
+  ask(stepId: string, request: { question: string; timeout?: string; remind?: string | false }): Promise<AnswerResult>;
 };
 
 /** What aio.workflow returns; the engine adapter turns it into engine functions. */

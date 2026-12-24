@@ -98,7 +98,7 @@ test("script, agent quota wait, validation and human requests run on the engine"
   const start = aio("daemon", "start");
   assert.equal(start.code, 0, start.output);
   assert.match(start.output, /helpers\/flow/);
-  const processes = [state().daemon, state().redis!, state().inngest!, ...state().workers];
+  const processes = [state().daemon, ...state().services.map(({ ref }) => ref), ...state().workers];
 
   const eventId = await send("aio/run.helpers.flow", {});
   const run = async () => (await api(`/v1/events/${eventId}/runs`))?.data?.[0];

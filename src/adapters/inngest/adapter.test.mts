@@ -70,6 +70,8 @@ test("maps engine events to aio workflow notices", () => {
   const pending = noticeOf({ name: PENDING_EVENT, data: { runId: "R", stepId: "ship", kind: "approval", message: "Ship?" } })!;
   assert.equal(pending.event, "approval_required");
   assert.deepEqual(pending.request, { kind: "approval", stepId: "ship" });
+  assert.equal("reminder" in pending, false);
+  assert.equal(noticeOf({ name: PENDING_EVENT, data: { runId: "R", stepId: "ship", kind: "approval", message: "Ship?", reminder: 3 } })!.reminder, 3);
 });
 
 const handlerFor = (events: RunNoticeEvent[], seen: unknown[] = []): LifecycleHandler => ({

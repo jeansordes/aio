@@ -35,6 +35,8 @@ export type PendingRequest = {
   message: string;
   /** ISO time after which the wait times out, if any. */
   expiresAt?: string;
+  /** Reminders planned while nobody replies: one more wait after each. */
+  reminders?: number;
 };
 
 /** A human request became pending (sent by approve/ask, consumed by notifications). */
@@ -42,4 +44,6 @@ export const PENDING_EVENT = "aio/pending";
 export type PendingEventData = Pick<PendingRequest, "kind" | "stepId" | "message"> & {
   /** Run id of the waiting run. */
   runId: string;
+  /** Number of the reminder; absent the first time. */
+  reminder?: number;
 };

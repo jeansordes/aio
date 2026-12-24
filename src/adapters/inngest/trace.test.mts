@@ -63,3 +63,22 @@ test("untrusted text loses its escape sequences", () => {
   assert.equal(formatDuration("2026-01-01T00:00:00Z", "2026-01-01T01:02:03Z"), "1h02m");
   assert.equal(formatDuration("2026-01-01T00:00:00Z", "2026-01-01T00:01:05Z"), "1m05s");
 });
+
+test("a reminder's wait goes on with its request", () => {
+  const planned = (n: number) => step("aio-pending:gate", { output: { kind: "approval", stepId: "gate", message: "Ship it?", reminders: n } });
+  const timedOut = { status: "COMPLETED", output: null } as const;
+  const reminded = analyzeTrace(run, root(planned(2), wait("gate", timedOut), wait("gate:remind-1")));
+  assert.deepEqual(reminded.pending.map((p) => [p.stepId, p.ready]), [["gate", true]]);
+  assert.deepEqual(reminded.steps.map((s) => [s.name, s.status, s.detail]), [["gate", "completed", "no reply yet, reminded"], ["gate:remind-1", "waiting", undefined]]);
+  // Between two waits, the request stays pending, not listened to.
+  assert.deepEqual(analyzeTrace(run, root(planned(1), wait("gate", timedOut))).pending.map((p) => p.ready), [false]);
+  // After the last wait, it timed out; a reply closes it at any wait.
+  assert.deepEqual(analyzeTrace(run, root(planned(1), wait("gate", timedOut), wait("gate:remind-1", timedOut))).pending, []);
+  const answered = analyzeTrace(run, root(
+    planned(2), wait("gate", timedOut), wait("gate:remind-1", { status: "COMPLETED", output: { data: { decision: "approve", by: "ada" } } }),
+  ));
+  assert.deepEqual(answered.pending, []);
+  assert.equal(answered.steps[1]!.detail, "approved by ada");
+  // Without reminders, a timed-out wait closes the request as before.
+  assert.deepEqual(analyzeTrace(run, root(record("gate"), wait("gate", timedOut))).pending, []);
+});

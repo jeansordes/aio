@@ -5,6 +5,8 @@ import type { InngestApi, Span } from "./client.mts";
 
 const INTERNAL_STEPS = new Set(["aio-run-start"]);
 const WAIT = "WAIT_FOR_EVENT";
+/** Wait of the n-th reminder of a request (workflow/human.mts). */
+const REMINDER_WAIT = /^(.+):remind-(\d+)$/;
 
 /** One span per step: retries of a step share its hashed ID. */
 function stepSpans(root: Span | undefined): { span: Span; attempts: number }[] {
@@ -38,6 +40,8 @@ export function analyzeTrace(run: Run, root: Span | undefined): Pick<RunView, "s
   const spans = stepSpans(root);
   const steps: StepView[] = [];
   const requests = new Map<string, { records: PendingRequest[]; answered: number; waiting: boolean }>();
+  /** Index in `steps` of the latest wait of each request. */
+  const lastWait = new Map<string, number>();
   const requestOf = (stepId: string) => {
     let entry = requests.get(stepId);
     if (!entry) requests.set(stepId, (entry = { records: [], answered: 0, waiting: false }));
@@ -53,9 +57,21 @@ export function analyzeTrace(run: Run, root: Span | undefined): Pick<RunView, "s
     if (INTERNAL_STEPS.has(span.name)) continue;
     let status = (span.status ?? "running").toLowerCase();
     if (span.stepOp === WAIT) {
-      const entry = requestOf(span.name);
-      if (status === "waiting") entry.waiting = true;
-      else entry.answered += 1;
+      // The waits of a request: its own, then one per reminder (`<id>:remind-<n>`), which goes on with it.
+      const reminder = REMINDER_WAIT.exec(span.name);
+      const base = reminder ? reminder[1]! : span.name;
+      const entry = requestOf(base);
+      if (reminder) {
+        const before = lastWait.get(base);
+        if (before !== undefined) steps[before]!.detail = "no reply yet, reminded";
+      }
+      lastWait.set(base, steps.length);
+      const timedOut = status !== "waiting" && !(span.output as { data?: unknown } | null | undefined)?.data;
+      const planned = entry.records.at(-1)?.reminders ?? 0;
+      // A wait that timed out with reminders still planned does not close the request.
+      const final = !(timedOut && (reminder ? Number(reminder[2]) : 0) < planned);
+      entry.waiting = status === "waiting";
+      if (status !== "waiting" && final) entry.answered += 1;
     }
     // The engine leaves unfinished spans as they were when a run is cancelled.
     if (ended && (status === "waiting" || status === "running")) status = run.status;
