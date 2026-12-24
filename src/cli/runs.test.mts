@@ -116,7 +116,7 @@ after(() => {
 
 test("every command needing the engine says how to start the daemon", async () => {
   rmSync(stateFile(dataDir));
-  for (const argv of [["run", "appr"], ["status"], ["cancel", RUN], ["reply", RUN, "approve"], ["reply", RUN, "answer", "x"], ["web"], ["logs", RUN, "-f"]]) {
+  for (const argv of [["run", "appr"], ["status"], ["cancel", RUN], ["reply", RUN, "approve"], ["reply", RUN, "answer", "x"], ["logs", RUN, "-f"]]) {
     await assert.rejects(aio(argv), /daemon is not running\. Start it with: aio daemon start/, argv.join(" "));
   }
   const ls = await aio(["ls"]);
@@ -217,14 +217,31 @@ test("cancel stops a live run only", async () => {
   await assert.rejects(aio(["cancel", OTHER]), /Run not found/);
 });
 
-test("web prints the UI address and opens it", async () => {
+test("web serves the web view until stopped, and only opens one that runs", async () => {
   runs.set(RUN, waiting());
+  const free = createServer();
+  await new Promise<void>((resolve) => free.listen(0, "127.0.0.1", resolve));
+  const port = (free.address() as AddressInfo).port;
+  await new Promise((resolve) => free.close(resolve));
+  const env = { ...process.env, USER: "ada", AIO_HOST: "127.0.0.1", AIO_PORT_WEB: String(port) };
+  const web = `http://127.0.0.1:${port}`;
   const opened: string[] = [];
   const openUrl = (address: string) => void opened.push(address);
-  assert.equal((await aio(["web"], { openUrl })).output, `${url}/runs`);
-  assert.equal((await aio(["web", RUN], { openUrl })).output, `${url}/run?runID=${RUN}`);
-  assert.deepEqual(opened, [`${url}/runs`, `${url}/run?runID=${RUN}`]);
-  await assert.rejects(aio(["web", OTHER], { openUrl }), /Run not found/);
+  let stop!: () => void;
+  const serving = aio(["web"], { env, openUrl, stopWeb: new Promise<void>((resolve) => (stop = resolve)) });
+  try {
+    for (let i = 0; i < 100 && !(await fetch(`${web}/api/health`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 20));
+    const overview = (await (await fetch(`${web}/api/overview`)).json()) as { runs: { id: string }[] };
+    assert.deepEqual(overview.runs.map((r) => r.id), [RUN]);
+    assert.equal((await aio(["web", RUN], { env, openUrl })).output, `${web}/runs/${RUN}`);
+    assert.equal((await aio(["web", "--no-open"], { env, openUrl })).output, web);
+  } finally {
+    stop();
+  }
+  const { code, output } = await serving;
+  assert.equal(code, 0);
+  assert.match(output, new RegExp(`^${web}\nThe web view runs until Ctrl-C`));
+  assert.deepEqual(opened, [web, `${web}/runs/${RUN}`]);
 });
 
 async function writeLog(runId: string, text: string): Promise<void> {

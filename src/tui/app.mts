@@ -92,8 +92,8 @@ export async function runTui(aio: Aio, { stdout, stdin, cwd, pollMs = 1000, open
         selected = Math.min(selected, Math.max(0, selectableRows(overview).length - 1));
       } else {
         const current = screen;
-        const [view, agent] = await Promise.all([aio.inspect(current.runId), aio.activeAgent(current.runId)]);
-        if (screen === current) current.data = { view, agent, logOffset: current.data?.logOffset ?? 0 };
+        const [{ view, graph }, agent] = await Promise.all([aio.run(current.runId), aio.activeAgent(current.runId)]);
+        if (screen === current) current.data = { view, ...(graph && { graph }), agent, logOffset: current.data?.logOffset ?? 0 };
       }
     } catch (error) {
       notice = { text: oneLine((error as Error).message), style: "error" };
@@ -177,7 +177,7 @@ export async function runTui(aio: Aio, { stdout, stdin, cwd, pollMs = 1000, open
         return;
       case "w":
         void act("Opening the web view…", async () => {
-          const url = await aio.engineUrl(row?.kind === "run" ? row.run.id : undefined);
+          const url = await aio.openWeb(row?.kind === "run" ? row.run.id : undefined);
           openUrl?.(url);
           return url;
         });
@@ -236,7 +236,7 @@ export async function runTui(aio: Aio, { stdout, stdin, cwd, pollMs = 1000, open
         break;
       case "w":
         void act("Opening the web view…", async () => {
-          const url = await aio.engineUrl(runId);
+          const url = await aio.openWeb(runId);
           openUrl?.(url);
           return url;
         });

@@ -1,7 +1,8 @@
 // Frames of the terminal UI (spec 08.01.00): pure functions from what the core returns to lines.
-import type { AgentTail, Overview, RunEntry, WorkflowEntry } from "../app/service.mts";
+import type { AgentTail, Overview, RunEntry, RunGraph, WorkflowEntry } from "../app/service.mts";
 import { isEnded, type RunView } from "../core/engine.mts";
 import { clean, formatDuration, formatTime, oneLine, recordLines, resultLines, statusOf } from "../ui/format.mts";
+import { focusLines, graphRows } from "../ui/graph.mts";
 
 export type Size = { columns: number; rows: number };
 
@@ -99,9 +100,9 @@ export function renderHome(overview: Overview, selected: number, { columns, rows
   return fit([...head, ...scroll(body, selectedLine, room), ...foot], { columns, rows });
 }
 
-export type RunScreen = { view: RunView; agent?: AgentTail; logOffset: number };
+export type RunScreen = { view: RunView; graph?: RunGraph; agent?: AgentTail; logOffset: number };
 
-export function renderRun({ view, agent, logOffset }: RunScreen, { columns, rows }: Size, { now = Date.now(), notice }: { now?: number; notice?: Line } = {}): Line[] {
+export function renderRun({ view, graph, agent, logOffset }: RunScreen, { columns, rows }: Size, { now = Date.now(), notice }: { now?: number; notice?: Line } = {}): Line[] {
   const { run, steps, pending } = view;
   const status = statusOf(view);
   const head: Line[] = [
@@ -119,12 +120,15 @@ export function renderRun({ view, agent, logOffset }: RunScreen, { columns, rows
   const foot: Line[] = [{ text: "" }, ...(notice ? [notice] : []), { text: keys, style: "dim" }];
   let room = Math.max(0, rows - head.length - asks.length - foot.length);
 
-  // The latest steps; two thirds of the room stays for the agent output.
-  const stepRoom = Math.max(2, Math.min(steps.length + 1, Math.floor(room / 3)));
-  let stepRows: Line[] = steps.map((step) => ({
+  // The latest steps, or the graph around the active step; two thirds of the room stays for the agent output.
+  const rowsOfGraph = graph ? graphRows(graph, { now }) : undefined;
+  const stepRoom = Math.max(2, Math.min((rowsOfGraph?.length ?? steps.length) + 1, Math.floor(room / 3)));
+  let stepRows: Line[] = rowsOfGraph
+    ? focusLines(rowsOfGraph, stepRoom - 1).map((text) => ({ text }))
+    : steps.map((step) => ({
     text: `  ${(ICONS[step.status.toLowerCase()] ?? "·")} ${clean(step.name ?? "(step in progress)").padEnd(24)} ${formatDuration(step.startedAt, step.endedAt, now).padStart(7)}  ${[step.attempts > 1 ? `${step.attempts} attempts` : "", oneLine(step.detail ?? "", 120)].filter(Boolean).join(", ")}`.trimEnd(),
   }));
-  if (stepRows.length > stepRoom - 1) {
+  if (!rowsOfGraph && stepRows.length > stepRoom - 1) {
     const kept = Math.max(0, stepRoom - 2);
     stepRows = [{ text: `  … ${stepRows.length - kept} earlier step(s)`, style: "dim" }, ...stepRows.slice(stepRows.length - kept)];
   }

@@ -39,8 +39,13 @@ approves, `r` rejects, `t` answers, `c` cancels, PgUp/PgDn scroll the logs, Esc 
 back. Enter on a workflow asks for its JSON input and starts it. `s` starts the daemon
 when it is stopped.
 
-**`aio web`** opens the same in a browser. For now it opens the engine UI; a dedicated
-aio web view (workflow graph, timeline, one-click approvals) is next.
+**`aio web`** shows the same in a browser, live, with more room: each run over its
+workflow graph, a timeline of its steps, the agent output, and buttons to start a
+workflow, approve, reject, answer or cancel. It is a process of its own at
+<http://127.0.0.1:8290> (`AIO_PORT_WEB`): `aio web` keeps it in the foreground until
+Ctrl-C, and `w` in the terminal interface starts it in the background (it stops after
+30 minutes without an open page). Through Tailscale (`AIO_HOST` set to the tailnet
+address) it works on a phone.
 
 Both are adapters over one application core (`src/app/`): the daemon and the core run
 without any interface, and scripts use the same core through a few commands
@@ -249,24 +254,38 @@ For scripts:
 | Command | Purpose |
 |---|---|
 | `aio ls [--limit <n>]` | Projects, workflows, recent runs. |
-| `aio status [run]` | Steps, pending requests, result. |
+| `aio status [run]` | Steps over the workflow graph, pending requests, result. |
 | `aio logs <run> [step] [-f]` | Agent logs. |
 | `aio reply <run> approve\|reject\|answer ...` | Reply to a pending request. |
 | `aio cancel <run>` | Cancel; a step already executing is not interrupted. |
+| `aio graph [workflow]` | Steps, conditions and loops of a workflow, read from its source. |
 | `aio project ls\|rm <path\|name>` | Registered projects. |
 
 ## Logs and UI
 
 Each agent session writes its events and full prompt to
 `<data directory>/runs/<runId>/<stepId>.<attempt>.jsonl`, readable by you only and
-kept 14 days (`AIO_LOG_RETENTION_DAYS`). The Inngest web UI at
-<http://127.0.0.1:8288> shows run timelines, step outputs and lets you replay or
-cancel runs.
+kept 14 days (`AIO_LOG_RETENTION_DAYS`).
+
+Every workflow has a graph read from its source, without running it: steps (the
+`run`, `agent`, `script`, `validate`, `approve`, `ask`, `sleep`… calls), `if`/`switch`
+branches, loops and `Promise.all` groups. IDs such as `` `review-${n}` `` become
+`review-*`; functions of the same file are followed. `aio graph` prints it, and
+`aio status`, the terminal interface and the web view show each run over the graph it started with:
+iterations, the branch taken, what was skipped. A step ID without fixed text, or the
+context passed to a function of another file, is reported as a warning (also in
+`aio daemon status`).
+
+The Inngest web UI at <http://127.0.0.1:8288>
+shows engine traces and step outputs and lets you replay or cancel runs.
 
 ## Security
 
-- The UI and API have **no authentication** and listen on 127.0.0.1. `AIO_HOST` can
-  set a tailnet address; never expose them publicly.
+- The UI, the web view and the API have **no authentication** and listen on 127.0.0.1.
+  `AIO_HOST` can set a tailnet address; never expose them publicly. The web view
+  takes actions only from its own page (JSON requests from the same origin) and answers
+  only IP addresses, localhost, the machine name, `*.ts.net`
+  names and those listed in `AIO_WEB_HOSTS`.
 - `inngest start` binds the connect gateway (8289) and two gRPC ports (50052, 50053)
   on **all interfaces**, with no option to change it. Block these ports with a
   firewall on machines reachable from untrusted networks.

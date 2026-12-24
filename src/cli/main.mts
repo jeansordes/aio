@@ -5,6 +5,7 @@ import { dataDir as defaultDataDir } from "../paths.mts";
 import { registerCwd } from "../projects/registry.mts";
 import { runTui, type Keyboard, type Terminal } from "../tui/app.mts";
 import { daemonCommand } from "./daemon.mts";
+import { graphCommand } from "./graph.mts";
 import { initCommand } from "./init.mts";
 import { logsCommand } from "./logs.mts";
 import { lsCommand } from "./ls.mts";
@@ -25,6 +26,8 @@ export type CliContext = {
   stdout?: Terminal;
   stdin?: Keyboard;
   openUrl?: (url: string, env: NodeJS.ProcessEnv) => void;
+  /** For tests: stops a foreground `aio web`. */
+  stopWeb?: Promise<void>;
   waitMs?: number;
   pollMs?: number;
 };
@@ -40,6 +43,7 @@ const COMMANDS: Record<string, (args: string[], context: CliContext) => number |
   reply: replyCommand,
   cancel: cancelCommand,
   project: projectCommand,
+  graph: graphCommand,
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);

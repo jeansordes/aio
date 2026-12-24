@@ -9,6 +9,7 @@ function fakePorts(overrides: { daemon?: DaemonStatus; runs?: Run[]; views?: Rec
   const signals: { name: string; data: Record<string, unknown> }[] = [];
   const started: unknown[] = [];
   const runs = overrides.runs ?? [];
+  let webRunning = false;
   const engine = {
     url: "http://engine",
     uiUrl: (runId?: string) => (runId ? `http://engine/run/${runId}` : "http://engine/runs"),
@@ -43,6 +44,8 @@ function fakePorts(overrides: { daemon?: DaemonStatus; runs?: Run[]; views?: Rec
     validateInput: async ({ input }) => {
       if (!(input as { goal?: string }).goal) throw new Error("goal is required");
     },
+    graphs: { ofRun: async () => undefined, current: () => undefined, read: () => ({ graphs: [], errors: [] }) },
+    web: { url: () => "http://web", running: async () => webRunning, start: async () => void (webRunning = true) },
     user: () => "ada",
     sleep: async () => {},
   };
@@ -87,4 +90,12 @@ test("reply sends the decision to the only pending request and sees it received"
   await assert.rejects(aio.reply("A", { kind: "question", answer: "x" }), /no pending question/);
   assert.deepEqual(await aio.reply("A", { kind: "approval", decision: "approve" }), { stepId: "gate", received: true });
   assert.deepEqual(signals, [{ name: "aio/approval", data: { runId: "A", stepId: "gate", decision: "approve", by: "ada" } }]);
+});
+
+test("the web view is started once, then only addressed", async () => {
+  const { ports } = fakePorts({ runs: [{ id: "R1", workflow: "demo/goal", status: "running" }] });
+  const aio = createAio(ports);
+  assert.equal(await aio.webUrl(), undefined);
+  assert.equal(await aio.openWeb("R1"), "http://web/runs/R1");
+  assert.equal(await aio.webUrl(), "http://web");
 });

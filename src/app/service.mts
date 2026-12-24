@@ -2,8 +2,12 @@
 // The terminal UI, the scripting commands and the web view all call this and nothing else.
 import { isEnded, RunNotFoundError, type Pending, type Run, type RunView } from "../core/engine.mts";
 import { ANSWER_EVENT, APPROVAL_EVENT, type AnswerEventData, type ApprovalEventData } from "../events.mts";
+import type { WorkflowGraph } from "../graph/model.mts";
+import { overlayRun, type RunGraph } from "../graph/overlay.mts";
 import type { LogRecord } from "../logs/layout.mts";
 import type { AioPorts, DaemonStatus, FollowedRecord, Project } from "./ports.mts";
+
+export type { RunGraph } from "../graph/overlay.mts";
 
 export type WorkflowEntry = {
   /** "<project>/<id>", as `start` takes it. */
@@ -11,6 +15,8 @@ export type WorkflowEntry = {
   project: string;
   id: string;
   file: string;
+  /** What its graph may not show faithfully. */
+  warnings: string[];
 };
 
 export type ProjectEntry = Project & {
@@ -34,6 +40,11 @@ export type Overview = {
   /** Why the runs could not be listed. */
   error?: string;
 };
+
+/** A run, laid over its workflow graph when it has one. */
+export type RunDetails = { view: RunView; graph?: RunGraph };
+
+export type ProjectGraphs = { project: Project; graphs: WorkflowGraph[]; errors: string[] };
 
 export type AgentTail = { stepName: string; attempt: number; records: LogRecord[] };
 
@@ -66,7 +77,7 @@ export function createAio(ports: AioPorts, { waitMs = 10_000, pollMs = 200 }: { 
     return ports.projects().map((project) => {
       const workflows = (worker?.workflows ?? [])
         .filter((w) => w.project === project.name)
-        .map((w) => ({ key: w.id, project: project.name, id: w.id.slice(project.name.length + 1), file: w.file }));
+        .map((w) => ({ key: w.id, project: project.name, id: w.id.slice(project.name.length + 1), file: w.file, warnings: w.graphWarnings ?? [] }));
       const errors = (worker?.errors ?? []).filter((e) => e.project === project.name).map(({ file, message }) => ({ file, message }));
       // Without a worker report, the files are all that is known.
       const files = workflows.length || errors.length ? [] : ports.workflowFiles(project.root);
@@ -81,7 +92,7 @@ export function createAio(ports: AioPorts, { waitMs = 10_000, pollMs = 200 }: { 
     );
   }
 
-  function resolveWorkflow(name: string, cwd: string): { project: Project; id: string } {
+  function resolveProject(name: string, cwd: string): { project: Project; id: string } {
     const slash = name.indexOf("/");
     let project: Project | undefined;
     if (slash >= 0) {
@@ -91,7 +102,11 @@ export function createAio(ports: AioPorts, { waitMs = 10_000, pollMs = 200 }: { 
       project = projectOf(cwd);
       if (!project) throw new Error("Not inside a project: use <project>/<id>. See: aio ls");
     }
-    const id = name.slice(slash + 1);
+    return { project, id: name.slice(slash + 1) };
+  }
+
+  function resolveWorkflow(name: string, cwd: string): { project: Project; id: string } {
+    const { project, id } = resolveProject(name, cwd);
     if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`Invalid workflow ID "${id}".`);
     return { project, id };
   }
@@ -139,6 +154,44 @@ export function createAio(ports: AioPorts, { waitMs = 10_000, pollMs = 200 }: { 
 
     /** Steps, pending requests and, once ended, the output or error. */
     inspect: (runId: string): Promise<RunView> => ports.engine().inspect(runId),
+
+    /** The run and its steps laid over the graph of its workflow. */
+    async run(runId: string): Promise<RunDetails> {
+      const view = await ports.engine().inspect(runId);
+      const graph = await ports.graphs.ofRun(view).catch(() => undefined);
+      return graph ? { view, graph } : { view };
+    },
+
+    /** Recent runs of one workflow ("<project>/<id>"), most recent first. */
+    async runsOf(workflow: string, limit = 15): Promise<Run[]> {
+      return (await ports.engine().listRuns(100)).filter((run) => run.workflow === workflow).slice(0, limit);
+    },
+
+    /** Graph of a loaded workflow ("<project>/<id>"), before any run. */
+    workflowGraph(key: string): RunGraph {
+      const graph = ports.graphs.current(key);
+      if (!graph) throw new Error(`No graph for workflow ${key}.`);
+      return overlayRun(graph, undefined);
+    },
+
+    /**
+     * Graphs of the workflows of a project read from their source, without the daemon:
+     * `target` is "<project>", "<project>/<id>", "<id>" of the project containing `cwd`, or nothing.
+     */
+    projectGraphs(target: string | undefined, cwd: string): ProjectGraphs & { id?: string } {
+      let project: Project | undefined;
+      let id: string | undefined;
+      if (target?.includes("/")) ({ project, id } = resolveProject(target, cwd));
+      else {
+        project = projectOf(cwd);
+        if (!project) throw new Error("Not inside a project with .aio/. Give <project>/<id>, or see: aio project ls");
+        id = target;
+      }
+      const { graphs, errors } = ports.graphs.read(project);
+      const shown = id === undefined ? graphs : graphs.filter((graph) => graph.workflow === id);
+      if (id !== undefined && !shown.length) throw new Error([`No workflow ${id} in project ${project.name}.`, ...errors].join("\n"));
+      return { project, graphs: shown, errors, ...(id !== undefined && { id }) };
+    },
 
     /** The latest run of the project containing `cwd`, else of any project. */
     async latestRun(cwd: string): Promise<string> {
@@ -252,6 +305,20 @@ export function createAio(ports: AioPorts, { waitMs = 10_000, pollMs = 200 }: { 
       }
       await watcher;
       if (failure) throw failure;
+    },
+
+    /** Web view address of a run or of the home page, if the web view runs. */
+    async webUrl(runId?: string): Promise<string | undefined> {
+      if (!(await ports.web.running())) return undefined;
+      const base = ports.web.url();
+      return runId === undefined ? base : `${base}/runs/${encodeURIComponent(runId)}`;
+    },
+
+    /** Starts the web view in the background unless it runs, and returns its address. */
+    async openWeb(runId?: string): Promise<string> {
+      if (!(await ports.web.running())) await ports.web.start();
+      const base = ports.web.url();
+      return runId === undefined ? base : `${base}/runs/${encodeURIComponent(runId)}`;
     },
 
     /** Engine UI address of a run, or of the run list. */

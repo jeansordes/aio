@@ -113,7 +113,10 @@ export function formatStatus(state: DaemonState | undefined, running: boolean): 
     ...isolationLines(state.isolation),
   ];
   if (worker?.message) lines.push(`worker error: ${worker.message}`);
-  for (const workflow of worker?.workflows ?? []) lines.push(`  ${workflow.id}`);
+  for (const workflow of worker?.workflows ?? []) {
+    lines.push(`  ${workflow.id}`);
+    for (const warning of workflow.graphWarnings ?? []) lines.push(`    graph: ${warning}`);
+  }
   for (const error of worker?.errors ?? []) lines.push(`  failed to load ${error.file}: ${error.message}`);
   return lines.join("\n");
 }
